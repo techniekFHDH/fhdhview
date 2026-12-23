@@ -16,15 +16,18 @@ from fhdhview.api.screenings import router as screenings_router
 from fhdhview.core.config import settings
 from fhdhview.core.database import init_db
 from fhdhview.services.posters.resolver import ensure_dirs, poster_dir, refresh_loop
+from fhdhview.services.schedule import activation_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Runs on startup: ensure DB tables exist, keep posters up to date"""
+    """Runs on startup: ensure DB tables exist, keep posters and the schedule up to date"""
     await init_db()
-    task = asyncio.create_task(refresh_loop()) if settings.posters_enabled else None
+    tasks = [asyncio.create_task(activation_loop())]
+    if settings.posters_enabled:
+        tasks.append(asyncio.create_task(refresh_loop()))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task

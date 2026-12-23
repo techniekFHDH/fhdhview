@@ -8,39 +8,36 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.api.deps import check_auth, get_session
 from fhdhview.api.screenings import read_with_images
 from fhdhview.core.config import settings
 from fhdhview.models.screening import RemovedScreening, Screening
-from fhdhview.models.upload import LastUpload
+from fhdhview.models.upload import LastUpload, NextUpload
 from fhdhview.schemas.screening import ScreeningPreview
 from fhdhview.services.bundle import (
-    MAX_BUNDLE_BYTES,
-    MAX_XML_BYTES,
-    Bundle,
-    BundleError,
-    read_bundle,
     write_bundle,
 )
 from fhdhview.services.posters.resolver import (
     cached_files,
     crop_positions,
-    install_images,
     is_refreshing,
     other_crop,
     other_picture,
     refresh_posters,
     schedule_films,
-    trigger_refresh,
-    utcnow,
 )
-from fhdhview.services.screenwriter.importer import clean_title, import_sessions
+from fhdhview.services.schedule import (
+    Schedule,
+    UploadError,
+    keep_for_later,
+    put_live,
+    read_schedule,
+    today,
+)
 from fhdhview.services.screenwriter.parser import (
-    XmlParseError,
-    parse_screenwriter_xml,
     without_sessions,
 )
 from fhdhview.services.updates import request_update, update_status
@@ -58,53 +55,60 @@ async def upload_form():
     return FileResponse(BASE_DIR / "html" / "upload.html")
 
 
+async def _read_upload(file: UploadFile) -> Schedule:
+    # check everything first, so a bad file leaves the display as it was
+    try:
+        return await asyncio.to_thread(read_schedule, file.filename or "", await file.read())
+    except UploadError as e:
+        raise HTTPException(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE if e.too_large
+            else status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+
+
 @router.post("/upload", response_class=JSONResponse)
 async def upload_file(
     file: UploadFile = File(...),
+    ask: bool = False,
     session: AsyncSession = Depends(get_session)
 ):
-    """A ScreenWriter XML, or a bundle (.zip) made with ``GET /admin/bundle``."""
-    name = file.filename or ""
-    is_bundle = name.lower().endswith(".zip")
-    if not is_bundle and not name.lower().endswith(".xml"):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="File must be an XML file or a bundle (.zip)"
-        )
+    """Replace the schedule on the display with a ScreenWriter XML or a bundle (.zip).
 
-    contents = await file.read()
-    if len(contents) > (MAX_BUNDLE_BYTES if is_bundle else MAX_XML_BYTES):
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File too large"
-        )
+    With ``ask``, a schedule that starts later is refused with 409, because the
+    display would be empty until then.
+    """
+    schedule = await _read_upload(file)
+    if ask and schedule.days and schedule.days[0] > today():
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{schedule.days[0]:%d-%m-%Y}")
+    installed = await put_live(session, schedule)
+    return JSONResponse(content={
+        "filename": schedule.filename, "size": len(schedule.contents), "images": installed})
 
-    # check everything first, so a bad file leaves the display as it was
+
+@router.post("/next", response_class=JSONResponse)
+async def upload_next(file: UploadFile = File(...), session: AsyncSession = Depends(get_session)):
+    """Keep a schedule until its first day; it then replaces the one on the display."""
     try:
-        bundle = await asyncio.to_thread(read_bundle, contents) if is_bundle else Bundle(xml=contents)
-        aampos = parse_screenwriter_xml(bundle.xml)
-    except (BundleError, XmlParseError) as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(e)
-        )
+        row = await keep_for_later(session, await _read_upload(file))
+    except UploadError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    return JSONResponse(content={"filename": row.filename, "first_day": row.first_day.isoformat()})
 
-    # images before the schedule, so the display never shows a film without its image
-    installed = 0
-    if is_bundle:
-        titles = [clean_title(s.title) for s in aampos.sessions.root]
-        installed = await install_images(session, titles, bundle.images, bundle.crops)
-    await session.merge(LastUpload(id=1, filename=name, xml=bundle.xml, uploaded_at=utcnow()))
-    await import_sessions(aampos, session=session)
-    trigger_refresh(retry=True)
 
-    return JSONResponse(content={"filename": name, "size": len(contents), "images": installed})
+@router.delete("/next")
+async def cancel_next(session: AsyncSession = Depends(get_session)):
+    row = await session.get(NextUpload, 1)
+    if row:
+        await session.delete(row)
+        await session.commit()
+    return {"ok": True}
 
 
 @router.get("/status", response_class=JSONResponse)
 async def schedule_status(session: AsyncSession = Depends(get_session)):
     """What is on the display now, and which films have no image at all."""
     last = await session.get(LastUpload, 1)
+    upcoming = await session.get(NextUpload, 1)
+    first, final = (await session.exec(select(func.min(Screening.start), func.max(Screening.start)))).one()
     films = await schedule_films(session)
     files = await cached_files(session)
     have = {key for by_key in files.values() for key in by_key}
@@ -113,6 +117,14 @@ async def schedule_status(session: AsyncSession = Depends(get_session)):
         "films": len(films),
         "missing": sorted(f.title for f in films if f.key not in have),
         "checking": is_refreshing(),
+        "first_day": first.date().isoformat() if first else None,
+        "last_day": final.date().isoformat() if final else None,
+        "next": {
+            "filename": upcoming.filename,
+            "films": upcoming.films,
+            "first_day": upcoming.first_day.isoformat(),
+            "last_day": upcoming.last_day.isoformat(),
+        } if upcoming else None,
     })
 
 

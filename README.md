@@ -35,7 +35,7 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 
 1. Upload the ScreenWriter XML to `/admin` on a local copy and check `/info`. The page lists the films without an image.
 2. Put images for those films in `posters/overrides/` or `posters/overrides/stills/` (see below) and click "Check images again".
-3. Click "Download file for the live server" and upload that `.zip` to `/admin` on the live server.
+3. Click "Save a copy (.zip)" and upload that file to `/admin` on the live server: "Put on the screen now", or "Save for next week" to let it replace the current schedule by itself at the start of its first day.
 
 The bundle holds the XML and all images, so the live server shows what was tested. It is checked completely before anything changes. Uploading just the XML to the live server works too; it then looks for the images itself.
 

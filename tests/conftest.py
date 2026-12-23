@@ -14,6 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 os.environ["API_PASSWORD"] = "test-password"  # before the settings load; wins over a local .env
 
+from fhdhview import main
 from fhdhview.api.deps import get_session
 from fhdhview.core.config import settings
 from fhdhview.main import app
@@ -26,6 +27,15 @@ test_session_maker = async_sessionmaker(test_engine, class_=AsyncSession, expire
 def no_background_posters(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never fetch posters from the internet in the background during tests."""
     monkeypatch.setattr(settings, "posters_enabled", False)
+
+
+@pytest.fixture(autouse=True)
+def no_activation_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The loop works on the real database; tests call activate_next themselves."""
+    async def nothing() -> None:
+        pass
+
+    monkeypatch.setattr(main, "activation_loop", nothing)
 
 
 @pytest.fixture(autouse=True)

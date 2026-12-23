@@ -6,26 +6,43 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link rel="stylesheet" href="/static/style.css">
     </head>
-    <body style="font-family: sans-serif; max-width: 480px; margin: 40px auto;">
-        <img src="/static/Logo.svg" alt="Logo" style="filter: invert(1);">
-        <br>
-        <br>
-        <h1>Upload a schedule</h1>
-        <p>Choose a ScreenWriter XML, or a tested schedule file (.zip).</p>
-        <form id="upload-form">
-        <input type="file" name="file" accept=".xml,.zip" required>
-        <button type="submit">Upload</button>
-        </form>
-        <p id="message"></p>
-        <section id="status" hidden>
-            <h2>Current schedule</h2>
-            <p id="summary"></p>
+    <body class="admin">
+        <img class="logo" src="/static/Logo.svg" alt="Filmhuis Den Haag">
+
+        <section class="card">
+            <p class="tag live">On the screen now</p>
+            <h2 id="now-title">This week</h2>
+            <p id="summary">Nothing uploaded yet.</p>
             <ul id="missing"></ul>
-            <p><a href="/admin/preview" target="_blank">Preview all days</a></p>
-            <button id="recheck">Check images again</button>
-            <button id="download">Download file for the live server</button>
+            <div class="row" id="tools" hidden>
+                <a class="button" href="/admin/preview" target="_blank">Preview all days</a>
+                <button id="recheck">Check images again</button>
+                <button id="download">Save a copy (.zip)</button>
+            </div>
+            <form id="now-form">
+                <h3>Replace this week</h3>
+                <p>Changes the screen <b>right away</b>.</p>
+                <input type="file" name="file" accept=".xml,.zip" required>
+                <button type="submit">Put on the screen now</button>
+                <p class="message"></p>
+            </form>
         </section>
-        <section id="update" hidden>
+
+        <section class="card">
+            <p class="tag" id="next-tag">Nothing waiting</p>
+            <h2 id="next-title">Next week</h2>
+            <p id="next-summary"></p>
+            <button id="cancel" hidden>Remove the waiting schedule</button>
+            <form id="next-form">
+                <h3 id="next-heading">Upload next week</h3>
+                <p>The screen <b>doesn't change yet</b>. The file waits here and goes on the screen by itself, at midnight when its first day starts.</p>
+                <input type="file" name="file" accept=".xml,.zip" required>
+                <button type="submit">Save for next week</button>
+                <p class="message"></p>
+            </form>
+        </section>
+
+        <section id="update" class="card" hidden>
             <h2>Software</h2>
             <p id="version"></p>
             <button id="update-button">Update to the newest version</button>
@@ -35,13 +52,18 @@
         const $ = (id) => document.getElementById(id);
         // without a login from the address bar (http://user:pass@...), which fetch refuses
         const url = (path) => location.origin + path;
-        const form = $("upload-form");
         let timer;
 
-        function say(text, color) {
-            $("message").style.color = color || "";
-            $("message").textContent = text;
+        function say(form, text, color) {
+            const message = form.querySelector(".message");
+            message.style.color = color || "";
+            message.textContent = text;
         }
+
+        // "2026-12-24" -> "Thursday 24 December"
+        const day = (iso) => new Date(`${iso}T12:00:00`)
+            .toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+        const period = (s) => `${day(s.first_day)} to ${day(s.last_day)}`;
 
         async function errorText(res) {
             try {
@@ -57,7 +79,10 @@
                 const res = await fetch(url("/admin/status"), { cache: "no-store" });
                 if (!res.ok) return;
                 const s = await res.json();
-                $("status").hidden = !s.filename;
+                showNext(s.next);
+                $("tools").hidden = !s.filename;
+                if (!s.filename) return;
+                $("now-title").textContent = s.first_day ? period(s) : "This week";
                 $("recheck").disabled = $("download").disabled = s.checking;
                 $("missing").replaceChildren();
                 if (s.checking) {
@@ -75,21 +100,62 @@
             } catch { timer = setTimeout(showStatus, 5000); }
         }
 
-        form.onsubmit = async (e) => {
-            e.preventDefault();
-            say("Uploading...");
+        function showNext(next) {
+            $("next-tag").textContent = next ? "Waiting" : "Nothing waiting";
+            $("next-tag").classList.toggle("waiting", !!next);
+            $("next-title").textContent = next ? period(next) : "Next week";
+            $("next-summary").textContent = next
+                ? `${next.filename}: ${next.films} films. Goes on the screen by itself on ${day(next.first_day)}, at midnight.` : "";
+            $("next-heading").textContent = next ? "Replace the waiting schedule" : "Upload next week";
+            $("cancel").hidden = !next;
+        }
+
+        async function send(form, path) {
+            say(form, "Uploading...");
             try {
-                const res = await fetch(url("/admin/upload"), { method: "POST", body: new FormData(form) });
-                if (res.ok) {
-                    const data = await res.json();
-                    say(`Uploaded ${data.filename}` + (data.images ? ` with ${data.images} images.` : "."), "green");
-                    setTimeout(showStatus, 500);
-                } else {
-                    say(await errorText(res), "red");
-                }
+                return await fetch(url(path), { method: "POST", body: new FormData(form) });
             } catch {
-                say("Upload failed (network error).", "red");
+                say(form, "Upload failed (network error).", "red");
             }
+        }
+
+        $("now-form").onsubmit = async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            let res = await send(form, "/admin/upload?ask=true");
+            if (res?.status === 409) {
+                const starts = (await res.json()).detail;
+                if (!confirm(`This schedule only starts on ${starts}. The screen will be EMPTY until then.\n\n` +
+                             'For next week, press Cancel and use "Save for next week".\n\nPut it on the screen now anyway?')) {
+                    return say(form, "Not uploaded. The screen hasn't changed.");
+                }
+                res = await send(form, "/admin/upload");
+            }
+            if (!res) return;
+            if (!res.ok) return say(form, await errorText(res), "red");
+            const data = await res.json();
+            say(form, `${data.filename} is on the screen now` + (data.images ? `, with ${data.images} images.` : "."), "green");
+            form.reset();
+            setTimeout(showStatus, 500);
+        };
+
+        $("next-form").onsubmit = async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const res = await send(form, "/admin/next");
+            if (!res) return;
+            if (!res.ok) return say(form, await errorText(res), "red");
+            const data = await res.json();
+            say(form, `Saved. ${data.filename} goes on the screen on ${day(data.first_day)}.`, "green");
+            form.reset();
+            showStatus();
+        };
+
+        $("cancel").onclick = async () => {
+            if (!confirm("Remove the waiting schedule? The screen keeps showing this week.")) return;
+            const res = await fetch(url("/admin/next"), { method: "DELETE" });
+            say($("next-form"), res.ok ? "Removed." : await errorText(res), res.ok ? "" : "red");
+            showStatus();
         };
 
         $("recheck").onclick = async () => {
@@ -100,7 +166,7 @@
         };
         $("download").onclick = async () => {
             const res = await fetch(url("/admin/bundle"));
-            if (!res.ok) return say(await errorText(res), "red");
+            if (!res.ok) return say($("now-form"), await errorText(res), "red");
             const a = document.createElement("a");
             a.href = URL.createObjectURL(await res.blob());
             a.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition"))[1];
