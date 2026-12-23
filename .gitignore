@@ -8,3 +8,7 @@
 
 # the local poster cache (only the one in the project root, not fhdhview/services/posters)
 /posters/
+
+# the desktop app: only its code
+/beta_tester/*
+!/beta_tester/fhdh_beta.py

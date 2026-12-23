@@ -35,6 +35,8 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 
 The bundle holds the XML and all images, so the live server shows what was tested. It is checked completely before anything changes. Uploading just the XML to the live server works too; it then looks for the images itself.
 
+The desktop app `beta_tester/fhdh_beta.py` (Windows) does steps 1 to 3 in one window: drop the XML, check the list, save the file. It starts its own local server. Run it with `.venv\Scripts\pythonw.exe beta_tester\fhdh_beta.py`.
+
 ## Posters
 
 Every screening on the display shows its film poster. Posters are looked up automatically after each XML upload, and every hour for films that don't have one yet:
