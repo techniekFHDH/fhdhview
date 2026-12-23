@@ -1,9 +1,13 @@
 const POLL_MS = 5 * 60 * 1000;
 
-// layout: "poster" (default, 70x100 poster left) or "wide" (/info?layout=wide:
-// a very wide film still right of the info)
-const LAYOUT = new URLSearchParams(location.search).get("layout") === "wide" ? "wide" : "poster";
+// layouts, chosen with ?layout=:
+//   (none)       v1: 70x100 poster left of the info
+//   wide         v2: very wide film still right of the info, fading in from the left
+//   wide-sharp   v3: as v2, with hard edges instead of the fade
+const LAYOUT_PARAM = new URLSearchParams(location.search).get("layout");
+const LAYOUT = ["wide", "wide-sharp"].includes(LAYOUT_PARAM) ? "wide" : "poster";
 document.body.classList.add(`layout-${LAYOUT}`);
+if (LAYOUT_PARAM === "wide-sharp") document.body.classList.add("no-fade");
 
 // "2026-10-13T17:30:00" -> "17:30"
 function hhmm(iso) {

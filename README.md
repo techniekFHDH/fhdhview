@@ -15,7 +15,7 @@ The endpoint serves the 10 upcoming screenings for the day. The frontend automat
 * GET `/admin` - upload form protected with Basic Auth
 * POST `/admin/upload` - upload endpoint protected with Basic Auth
 * GET `/health` - Health check endpoint
-* GET `/info` - serves desk info endpoint (`/info?layout=wide` for the wide film still layout)
+* GET `/info` - serves desk info endpoint (`/info?layout=wide` for the wide film still layout, `/info?layout=wide-sharp` for the same without the fade)
 * GET `/api/screenings` - serves JSON with upcoming 10 films for today
 * GET `/api/screenings/prices` - serves JSON with pricing data
 * POST `/admin/posters/refresh` - look up missing posters now (`?force=true` re-fetches all), protected with Basic Auth
