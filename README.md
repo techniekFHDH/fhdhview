@@ -51,6 +51,8 @@ Every screening on the display shows its film poster. Posters are looked up auto
 
 For the wide layouts, including the default, a landscape film still is fetched too, from the film's page on the website (manual overrides in `posters/overrides/stills/`). Films without a still show a crop of their poster.
 
+For a film without any image, "Fetch picture" in `/admin/preview` searches the website again and then the English Wikipedia, for a film with exactly this title. That only happens on a click: most posters there are copyrighted by the distributor, so check that you may show them.
+
 In the wide layouts only a band of each picture is visible. On the PC that prepares the schedule it is placed on the faces in the picture (`poetry install --with app` adds OpenCV for this); "Other crop" and "Other picture" in `/admin/preview` change it by hand. The bundle carries these choices, so the live server doesn't need OpenCV.
 
 The film key is the title in lower case with accents and punctuation removed: `L'Étranger - EN subs` becomes `letranger`. Posters are scaled down and cached in `posters/`, so the display keeps working without internet. Films without any image show a card with the Filmhuis logo. See [ADR-003](docs/adr/ADR-003-Film-Posters.md).

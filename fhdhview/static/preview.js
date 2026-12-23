@@ -45,7 +45,7 @@ function addTools(films) {
     for (const [label, path] of [["Other crop", "/admin/crop"], ["Other picture", "/admin/picture"]]) {
       const button = document.createElement("button");
       button.textContent = label;
-      button.disabled = path === "/admin/crop" && !films[i].still && !films[i].poster;
+      button.className = path.split("/").pop();
       button.onclick = () => change(tools, path, { title: films[i].title });
       tools.append(button);
     }
@@ -56,14 +56,17 @@ function addTools(films) {
     tools.append(remove, document.createElement("span"));
     row.append(tools);
   });
-  showRemoved(films);
+  updateTools(films);
 }
 
 // a removed screening stays in the preview, greyed out, so it can be put back
-function showRemoved(films) {
+function updateTools(films) {
   document.querySelectorAll("#films .film:not(.film-spacer)").forEach((row, i) => {
     row.classList.toggle("removed", films[i].removed);
     row.querySelector(".remove").textContent = films[i].removed ? "Put back" : "Remove";
+    const missing = !films[i].still && !films[i].poster;
+    row.querySelector(".crop").disabled = missing;
+    row.querySelector(".picture").textContent = missing ? "Fetch picture" : "Other picture";
   });
 }
 
@@ -91,6 +94,7 @@ async function send(tools, path, body) {
     note.textContent = "That didn't work";
   }
   buttons.forEach(b => b.disabled = false);
+  updateTools(JSON.parse(lastSchedule));
 }
 
 function getSchedule() {
@@ -106,7 +110,7 @@ async function updatePictures() {
   document.querySelectorAll("#films .film:not(.film-spacer) > .poster").forEach((el, i) => {
     if (poster(films[i]) !== poster(before[i])) el.outerHTML = poster(films[i]);
   });
-  showRemoved(films);
+  updateTools(films);
   renderDays(byDay(films));
 }
 

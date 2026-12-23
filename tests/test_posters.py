@@ -3,6 +3,7 @@
 
 import base64
 import io
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -16,7 +17,7 @@ from fhdhview.core.config import settings
 from fhdhview.models.enums import Screen
 from fhdhview.models.poster import FilmPoster, FilmStill
 from fhdhview.models.screening import Screening
-from fhdhview.services.posters import crop, images, resolver, website
+from fhdhview.services.posters import crop, images, resolver, website, wikipedia
 from fhdhview.services.posters.keys import film_key, keys_match, title_variants
 
 BASE = "https://example.test"
@@ -492,6 +493,47 @@ async def test_change_crop_and_picture(db_session: AsyncSession, client, posters
 
     assert post("/admin/picture", "Nope").status_code == 404
     assert client.post("/admin/crop", json={"title": "Fjord"}).status_code == 401
+
+
+def test_wikipedia_takes_only_films_with_this_title():
+    def page(index, title, description, image=True):
+        return {"index": index, "title": title, "description": description,
+                **({"original": {"source": f"https://up/{index}.jpg?utm=1"}} if image else {})}
+
+    data = json.dumps({"query": {"pages": [
+        page(4, "Nosferatu (1922 film)", "1922 German film"), page(1, "Nosferatu (2024 film)", "Film by Robert Eggers"),
+        page(2, "Nosferatu (soundtrack)", "2024 soundtrack album"), page(3, "Nosferatu in Venice", "1988 film"),
+        page(5, "Nosferatu", "Horror film", image=False)]}})
+    assert wikipedia.parse_search(data, "Nosferatu") == ["https://up/1.jpg", "https://up/4.jpg"]
+    assert wikipedia.parse_search('{"batchcomplete": true}', "Filmclub") == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_picture_for_a_film_that_is_not_on_the_website(
+        db_session: AsyncSession, client, posters, monkeypatch):
+    monkeypatch.setattr(resolver, "_options", {})
+    asked = []
+
+    def find_images(title):
+        asked.append(title)
+        return ["https://up/muppets.jpg"] if "Muppet" in title else []
+
+    monkeypatch.setattr(wikipedia, "find_images", find_images)
+    muppets = "STUDIO F presents: The Muppet Christmas Carol"
+    db_session.add_all([screening(500, muppets, minutes=1), screening(501, "Filmclub editie dec", minutes=2)])
+    await db_session.commit()
+    await resolver.refresh_posters(db_session)
+    assert asked == []                                  # never by itself
+    auth = ("username", settings.api_password or "")
+
+    def fetch(title):
+        return client.post("/admin/picture", auth=auth, json={"title": title})
+
+    assert client.get("/admin/schedule", auth=auth).json()[0]["still"] is None
+    assert fetch(muppets).json() == {"number": 1, "count": 1}
+    assert client.get("/admin/schedule", auth=auth).json()[0]["still"]
+    assert fetch(muppets).json()["detail"] == "No other picture found"
+    assert fetch("Filmclub editie dec").json()["detail"].startswith("No picture found")
 
 
 def test_frontend_is_revalidated(client):

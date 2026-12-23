@@ -37,7 +37,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from fhdhview.core.config import settings
 from fhdhview.models.poster import FilmCrop, FilmImage, FilmPoster, FilmStill
 from fhdhview.models.screening import RemovedScreening, Screening
-from fhdhview.services.posters import crop, http, images, tmdb, website
+from fhdhview.services.posters import crop, http, images, tmdb, website, wikipedia
 from fhdhview.services.posters.keys import film_key, keys_match, title_variants
 
 log = logging.getLogger(__name__)
@@ -387,6 +387,9 @@ async def _picture_options(session: AsyncSession, film: Film) -> list[Found]:
     poster_row = (await _rows(session, kinds()[0], [film.key])).get(film.key)
     if poster_row and poster_row.file:
         options.append(Found(source="chosen", urls=[str(image_dir(kinds()[0]) / poster_row.file)]))
+    if not options:
+        found = await asyncio.to_thread(wikipedia.find_images, film.title)
+        options = [Found(source="chosen", urls=[url]) for url in found]
     _options[film.key] = (utcnow(), options)
     return options
 
@@ -416,7 +419,7 @@ async def other_picture(session: AsyncSession, title: str) -> tuple[int, int]:
             await session.flush()
             await _update_crops(session, [film.key])
             return i + 1, len(options)
-    raise LookupError("No other picture of this film on the website")
+    raise LookupError("No other picture found" if current >= 0 else "No picture found, add your own in the app")
 
 
 def is_refreshing() -> bool:
