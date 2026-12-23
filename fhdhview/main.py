@@ -6,7 +6,7 @@ import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from fhdhview.api.admin import router as admin_router
@@ -31,6 +31,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Filmhuis Den Haag Signage", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def revalidate_frontend(request: Request, call_next):
+    """The display page and its CSS/JS: the browser must check for a new version
+    (a cheap 304 when nothing changed), so a deploy reaches the screen on its next
+    reload instead of whenever a heuristic cache expires."""
+    response = await call_next(request)
+    if request.url.path.startswith(("/static/", "/info")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 BASE_DIR = Path(__file__).resolve().parent
 

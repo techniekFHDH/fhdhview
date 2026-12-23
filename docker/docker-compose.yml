@@ -8,6 +8,12 @@ services:
         required: false
     ports:
       - "8000:8000"
+    # come back after a crash or a reboot of the server
+    restart: unless-stopped
+    # the database, the poster cache and manual poster overrides survive
+    # rebuilds and redeploys of the container
+    volumes:
+      - fhdh-data:/data
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -17,3 +23,6 @@ services:
     environment:
       SQL_FILE_NAME: ${SQL_FILE_NAME:-/data/app.db}
       POSTER_DIR: ${POSTER_DIR:-/data/posters}
+
+volumes:
+  fhdh-data:

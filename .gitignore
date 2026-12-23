@@ -6,4 +6,5 @@
 *.xml
 .vscode/
 
-posters/
+# the local poster cache (only the one in the project root, not fhdhview/services/posters)
+/posters/

@@ -14,10 +14,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.core.config import settings
 from fhdhview.models.enums import Screen
-from fhdhview.models.poster import FilmPoster
+from fhdhview.models.poster import FilmPoster, FilmStill
 from fhdhview.models.screening import Screening
-from fhdhview.services.posters import resolver, website
-from fhdhview.services.posters.keys import film_key, keys_match
+from fhdhview.services.posters import images, resolver, website
+from fhdhview.services.posters.keys import film_key, keys_match, title_variants
 
 BASE = "https://example.test"
 
@@ -290,3 +290,127 @@ async def test_stills_can_be_disabled(db_session: AsyncSession, posters, monkeyp
     await db_session.commit()
     stats = await resolver.refresh_posters(db_session)
     assert stats["found"] == 1 and stats["stills_checked"] == 0
+
+
+@pytest.mark.parametrize("title, variants", [
+    ("Fjord", ["Fjord"]),
+    ("How to Train Your Dragon - Medieval Revival", ["How to Train Your Dragon - Medieval Revival",
+                                                     "How to Train Your Dragon"]),
+    ("STUDIO F presents: The Muppet Christmas Carol", ["STUDIO F presents: The Muppet Christmas Carol",
+                                                       "The Muppet Christmas Carol"]),
+    ("EDUCATIE: Midnight In Paris", ["EDUCATIE: Midnight In Paris", "Midnight In Paris"]),
+    # a colon that is part of the film's name stays
+    ("Dune: Part Three", ["Dune: Part Three"]),
+    ("Fjord - EN subs", ["Fjord"]),
+])
+def test_title_variants(title, variants):
+    assert title_variants(title) == variants
+
+
+def test_parse_film_list():
+    page = ('<a href="/films/fjord">Fjord</a><a href="https://example.test/films/a-knights-tale-met-voorgesprek">x</a>'
+            '<a href="/films/fjord">again</a><a href="/agenda">no</a>')
+    assert website.parse_film_list(page) == ["fjord", "a-knights-tale-met-voorgesprek"]
+
+
+def test_film_page_preview_image():
+    og = f"{BASE}/img/asset/{asset('assets/screenshot-2026-11-19.png')}?w=1200"
+    film = website.parse_film_page(f'<meta property="og:image" content="{og}" />', "dragon", BASE)
+    assert film is not None
+    assert film.asset_path is None                      # not named as a poster
+    assert film.preview_path == "assets/screenshot-2026-11-19.png"
+
+
+def test_save_poster_landscape_only(tmp_path: Path):
+    target = tmp_path / "still.jpg"
+    images.save_poster(image_bytes(1600, 900), target, 480, landscape=True)
+    with Image.open(target) as img:
+        assert img.size == (853, 480)
+    with pytest.raises(ValueError):
+        images.save_poster(image_bytes(900, 1600), tmp_path / "portrait.jpg", 480, landscape=True)
+
+
+def test_save_poster_large_jpeg_scaled(tmp_path: Path):
+    target = tmp_path / "big.jpg"
+    images.save_poster(image_bytes(8000, 11000), target, 600)
+    with Image.open(target) as img:
+        assert img.size == (436, 600)
+
+
+@pytest.mark.asyncio
+async def test_still_from_preview_on_listed_page(db_session: AsyncSession, posters, monkeypatch):
+    """A series film: no still or poster on the website, only a landscape preview image
+    on a page whose slug has an extra noise word."""
+    folder, _downloads = posters
+    index = website.parse_homepage(HOMEPAGE, BASE)
+    index.slugs = ["the-court-jester-medieval-revival-en-subs"]
+    monkeypatch.setattr(website, "fetch_index", lambda base: index)
+    pages: list[str] = []
+
+    def fake_page(base, slug):
+        pages.append(slug)
+        if slug == "the-court-jester-medieval-revival-en-subs":
+            return website.WebsiteFilm(slug=slug, title="The Court Jester",
+                                       preview_path="assets/screenshot.png", preview_url=f"{BASE}/img/asset/p")
+        return None
+
+    monkeypatch.setattr(website, "fetch_film_page", fake_page)
+    monkeypatch.setattr(resolver.http, "get_bytes", lambda url, headers=None: image_bytes(1600, 900))
+    db_session.add(screening(1, "The Court Jester - Medieval Revival"))
+    await db_session.commit()
+
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["stills_found"] == 1
+    assert "the-court-jester-medieval-revival-en-subs" in pages
+    row = (await db_session.exec(select(FilmStill))).one()
+    assert row.source == "website:preview:the-court-jester-medieval-revival-en-subs"
+    assert (folder / "stills" / row.file).is_file()
+
+
+@pytest.mark.asyncio
+async def test_portrait_preview_is_not_a_still(db_session: AsyncSession, posters, monkeypatch):
+    monkeypatch.setattr(website, "fetch_film_page", lambda base, slug: website.WebsiteFilm(
+        slug=slug, title="x", preview_path="assets/poster-without-marker.jpg", preview_url=None))
+    monkeypatch.setattr(resolver.http, "get_bytes", lambda url, headers=None: image_bytes(900, 1600))
+    db_session.add(screening(1, "Some Film"))
+    await db_session.commit()
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["stills_found"] == 0
+
+
+@pytest.mark.asyncio
+async def test_failed_forced_refresh_keeps_images(client, db_session: AsyncSession, posters, monkeypatch):
+    db_session.add(screening(12072643, "Fjord"))
+    await db_session.commit()
+    assert (await resolver.refresh_posters(db_session))["found"] == 1
+
+    def down(base):
+        raise OSError("no internet")
+
+    monkeypatch.setattr(website, "fetch_index", down)
+    stats = await resolver.refresh_posters(db_session, force=True)
+    assert stats["found"] == 1
+    assert client.get("/api/screenings").json()[0]["poster"].startswith("/posters/fjord.jpg")
+
+
+@pytest.mark.asyncio
+async def test_tmdb_tries_title_without_series_label(db_session: AsyncSession, posters, monkeypatch):
+    monkeypatch.setattr(settings, "tmdb_api_key", "key")
+    asked: list[str] = []
+
+    def fake_tmdb(key, title):
+        asked.append(title)
+        return "https://image.tmdb.test/p.jpg" if title == "The Court Jester" else None
+
+    monkeypatch.setattr(resolver.tmdb, "find_poster_url", fake_tmdb)
+    db_session.add(screening(1, "The Court Jester - Medieval Revival"))
+    await db_session.commit()
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["found"] == 1
+    assert asked == ["The Court Jester - Medieval Revival", "The Court Jester"]
+
+
+def test_frontend_is_revalidated(client):
+    assert client.get("/static/info.js").headers["cache-control"] == "no-cache"
+    assert client.get("/info").headers["cache-control"] == "no-cache"
+    assert "no-cache" not in client.get("/api/screenings").headers.get("cache-control", "")

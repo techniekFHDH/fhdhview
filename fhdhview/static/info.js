@@ -199,6 +199,33 @@ async function refresh() {
   }
 }
 
+// Reload the whole page once a night, so a display that runs for weeks picks up
+// a new version of the page and starts fresh. Only when the server answers:
+// reloading while it is down would replace the programme with an error page.
+const RELOAD_HOUR = 5;
+
+function msUntilReload() {
+  const next = new Date();
+  next.setHours(RELOAD_HOUR, 0, 0, 0);
+  if (next <= new Date()) next.setDate(next.getDate() + 1);
+  return next - new Date();
+}
+
+async function nightlyReload() {
+  try {
+    const res = await fetch("/health/", { cache: "no-store" });
+    if (res.ok) {
+      location.reload();
+      return;
+    }
+  } catch (err) {
+    console.error("nightly reload: server not reachable", err);
+  }
+  setTimeout(nightlyReload, 5 * 60 * 1000);   // try again in 5 minutes
+}
+
+setTimeout(nightlyReload, msUntilReload());
+
 renderClock();
 setInterval(renderClock, 1_000);  // every second: updates minutes + blinks the colon
 refresh();                        // initial paint
