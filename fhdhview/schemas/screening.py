@@ -22,3 +22,4 @@ class ScreeningRead(SQLModel):
     outro: bool = False
     kijkwijzer: list[KijkWijzer] = []
     tags: list[str] = []
+    poster: str | None = None

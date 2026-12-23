@@ -1,0 +1,243 @@
+# SPDX-FileCopyrightText: 2026 Filmhuis Den Haag
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import base64
+import io
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from PIL import Image
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from fhdhview.core.config import settings
+from fhdhview.models.enums import Screen
+from fhdhview.models.poster import FilmPoster
+from fhdhview.models.screening import Screening
+from fhdhview.services.posters import resolver, website
+from fhdhview.services.posters.keys import film_key, keys_match
+
+BASE = "https://example.test"
+
+
+def asset(path: str) -> str:
+    return base64.urlsafe_b64encode(path.encode()).decode().rstrip("=")
+
+
+def card(slug: str, title: str, asset_path: str, *screening_ids: int) -> str:
+    times = "".join(
+        f'<li><a href="{BASE}/shop?id={sid}" data-screening-id="{sid}"><time>20:00</time></a></li>'
+        for sid in screening_ids
+    )
+    return f"""
+    <article class="relative swiper-slide group">
+      <a href="/films/{slug}" class="image-grain">
+        <img src="/img/asset/{asset(asset_path)}?w=390&amp;h=520&amp;fit=crop-50-50&amp;s=abc">
+      </a>
+      <h5 class="text-underline-on-hover"> {title} </h5>
+      <ul>{times}</ul>
+    </article>"""
+
+
+HOMEPAGE = "<html><body>" + "".join([
+    card("fjord", "Fjord", "assets/fjord_ps_1_jpg_sd-high.jpg", 12072643, 12072715),
+    card("dune-part-three", "Dune: Part Three", "assets/dune_ps_1.jpg", 12072493),
+    card("persona-digitale-restauratie", "Persona", "assets/persona_ps_1.jpg"),
+    card("still-only", "Still Only", "assets/still-only_st_1.jpg", 1),
+    card("flesh-and-fuel", "Flesh and Fuel", "assets/fleshandfuel_ps.jpg", 2),
+    card("the-masque-of-the-red-death", "The Masque of the Red Death", "assets/masque.jpg", 3),
+]) + "</body></html>"
+
+
+def image_bytes(width: int = 1984, height: int = 2834, mode: str = "RGB", fmt: str = "JPEG") -> bytes:
+    buf = io.BytesIO()
+    Image.new(mode, (width, height), "red").save(buf, fmt)
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- keys
+
+@pytest.mark.parametrize("title,key", [
+    ("Dune: Part Three", "dune-part-three"),
+    ("L'Étranger - EN subs", "letranger"),
+    ("Forêt ivre", "foret-ivre"),
+    ("Fast & Furious", "fast-and-furious"),
+    ("  Fjord  ", "fjord"),
+])
+def test_film_key(title, key):
+    assert film_key(title) == key
+
+
+@pytest.mark.parametrize("a,b,expected", [
+    ("fjord", "fjord", True),
+    ("persona", "persona-digitale-restauratie", True),
+    ("moonlight", "moonlight-10th-anniversary-edition", True),
+    ("mulan-epic-summer", "mulan", True),
+    ("dune", "dune-part-three", False),      # a different film, not noise
+    ("fjord", "", False),
+])
+def test_keys_match(a, b, expected):
+    assert keys_match(a, b) is expected
+
+
+# ---------------------------------------------------------------- website parsing
+
+def test_parse_homepage():
+    index = website.parse_homepage(HOMEPAGE, BASE)
+
+    assert set(index.films) == {"fjord", "dune-part-three", "persona-digitale-restauratie", "still-only",
+                                "flesh-and-fuel", "the-masque-of-the-red-death"}
+    fjord = index.films["fjord"]
+    assert fjord.title == "Fjord"
+    assert fjord.asset_path == "assets/fjord_ps_1_jpg_sd-high.jpg"
+    assert fjord.card_url.startswith(f"{BASE}/img/asset/")
+    assert "&amp;" not in fjord.card_url
+    assert index.by_screening[12072715] is fjord
+    # a card that only has a still is not used as a poster
+    assert index.films["still-only"].asset_path is None
+    # "_ps.jpg" naming, and card images without any marker, are posters
+    assert index.films["flesh-and-fuel"].asset_path == "assets/fleshandfuel_ps.jpg"
+    assert index.films["the-masque-of-the-red-death"].asset_path == "assets/masque.jpg"
+
+
+def test_parse_film_page():
+    og = f"{BASE}/img/asset/{asset('assets/L-Etranger_ps_1.jpg')}?w=1200&amp;h=627&amp;s=x"
+    page = (f'<meta property="og:title" content="L&#039;Étranger | Filmhuis Den Haag" />'
+            f'<meta property="og:image" content="{og}" />')
+    film = website.parse_film_page(page, "letranger")
+    assert film is not None
+    assert film.title == "L'Étranger"
+    assert film.asset_path == "assets/L-Etranger_ps_1.jpg"
+
+    still = page.replace(asset("assets/L-Etranger_ps_1.jpg"), asset("assets/L-Etranger_st_1.jpg"))
+    assert website.parse_film_page(still, "letranger") is None
+
+
+def test_original_url_quotes_path():
+    url = website.original_url("https://bucket.test/", "assets/A b-(1).jpg")
+    assert url == "https://bucket.test/assets/A%20b-%281%29.jpg"
+
+
+# ---------------------------------------------------------------- resolver
+
+@pytest.fixture
+def posters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Isolated poster folder and fake network."""
+    monkeypatch.setattr(settings, "poster_dir", str(tmp_path / "posters"))
+    monkeypatch.setattr(settings, "tmdb_api_key", None)
+    monkeypatch.setattr(website, "fetch_index", lambda base: website.parse_homepage(HOMEPAGE, BASE))
+    monkeypatch.setattr(website, "fetch_film_page", lambda base, slug: None)
+    downloads: list[str] = []
+
+    def fake_get_bytes(url, headers=None):
+        downloads.append(url)
+        return image_bytes()
+
+    monkeypatch.setattr(resolver.http, "get_bytes", fake_get_bytes)
+    return tmp_path / "posters", downloads
+
+
+def screening(session_id: int, title: str, minutes: int = 60) -> Screening:
+    start = datetime.now(tz=ZoneInfo(settings.timezone)) + timedelta(minutes=minutes)
+    return Screening(session=session_id, screen=Screen.ONE, complex_ident="FDH",
+                     start=start, end=start + timedelta(hours=2), duration=7200,
+                     title=title, rating=0, seats_total=100, seats_sold=0)
+
+
+@pytest.mark.asyncio
+async def test_refresh_matches_by_session_then_title(db_session: AsyncSession, posters):
+    folder, downloads = posters
+    db_session.add_all([
+        screening(12072643, "Totally Different XML Title"),  # matched by session id
+        screening(99, "Dune: Part Three"),                    # matched by title
+        screening(98, "Persona"),                             # title + noise words in slug
+        screening(97, "Unknown Film"),                        # not found
+    ])
+    await db_session.commit()
+
+    stats = await resolver.refresh_posters(db_session)
+    assert stats == {"films": 4, "checked": 4, "found": 3}
+
+    rows = {r.key: r for r in (await db_session.exec(select(FilmPoster))).all()}
+    assert rows["totally-different-xml-title"].source == "website:session:fjord"
+    assert rows["dune-part-three"].source == "website:title:dune-part-three"
+    assert rows["persona"].source == "website:title:persona-digitale-restauratie"
+    assert rows["unknown-film"].file is None
+
+    # originals come from the asset bucket and are scaled down locally
+    assert downloads[0].startswith(settings.poster_asset_base_url)
+    with Image.open(folder / "dune-part-three.jpg") as img:
+        assert img.height == settings.poster_height
+
+    # a second run doesn't fetch anything again
+    downloads.clear()
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["checked"] == 0 and downloads == []
+
+
+@pytest.mark.asyncio
+async def test_manual_override_wins(db_session: AsyncSession, posters):
+    folder, downloads = posters
+    db_session.add(screening(12072643, "Fjord"))
+    await db_session.commit()
+    (folder / "overrides").mkdir(parents=True)
+    (folder / "overrides" / "fjord.png").write_bytes(image_bytes(700, 1000, "RGBA", "PNG"))
+
+    await resolver.refresh_posters(db_session)
+
+    row = (await db_session.exec(select(FilmPoster))).one()
+    assert row.source == "manual"
+    assert downloads == []
+    with Image.open(folder / "fjord.jpg") as img:
+        assert img.mode == "RGB"
+
+
+@pytest.mark.asyncio
+async def test_falls_back_to_card_image(db_session: AsyncSession, posters, monkeypatch):
+    _folder, downloads = posters
+
+    def flaky(url, headers=None):
+        downloads.append(url)
+        if url.startswith(settings.poster_asset_base_url):
+            raise OSError("bucket unavailable")
+        return image_bytes(390, 520)
+
+    monkeypatch.setattr(resolver.http, "get_bytes", flaky)
+    db_session.add(screening(1, "Fjord"))
+    await db_session.commit()
+
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["found"] == 1
+    assert "/img/asset/" in downloads[-1]
+
+
+@pytest.mark.asyncio
+async def test_website_down_leaves_display_working(client, db_session: AsyncSession, posters, monkeypatch):
+    def down(base):
+        raise OSError("no internet")
+
+    monkeypatch.setattr(website, "fetch_index", down)
+    db_session.add(screening(1, "Fjord"))
+    await db_session.commit()
+
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["found"] == 0
+    response = client.get("/api/screenings")
+    assert response.status_code == 200
+    assert response.json()[0]["poster"] is None
+
+
+@pytest.mark.asyncio
+async def test_api_returns_poster_url(client, db_session: AsyncSession, posters):
+    db_session.add(screening(12072643, "Fjord - EN subs"))
+    await db_session.commit()
+    await resolver.refresh_posters(db_session)
+
+    film = client.get("/api/screenings").json()[0]
+    assert film["poster"].startswith("/posters/fjord.jpg?v=")
+
+
+def test_admin_refresh_requires_auth(client):
+    assert client.post("/admin/posters/refresh").status_code == 401

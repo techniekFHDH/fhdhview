@@ -12,10 +12,17 @@ from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.api.deps import get_session
+from fhdhview.core.config import settings
 from fhdhview.main import app
 
 test_engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
 test_session_maker = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
+
+
+@pytest.fixture(autouse=True)
+def no_background_posters(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never fetch posters from the internet in the background during tests."""
+    monkeypatch.setattr(settings, "posters_enabled", False)
 
 
 @pytest.fixture(autouse=True)

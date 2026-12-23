@@ -5,3 +5,5 @@
 .python-version
 *.xml
 .vscode/
+
+posters/

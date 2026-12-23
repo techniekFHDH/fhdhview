@@ -18,6 +18,20 @@ The endpoint serves the 10 upcoming screenings for the day. The frontend automat
 * GET `/info` - serves desk info endpoint
 * GET `/api/screenings` - serves JSON with upcoming 10 films for today
 * GET `/api/screenings/prices` - serves JSON with pricing data
+* POST `/admin/posters/refresh` - look up missing posters now (`?force=true` re-fetches all), protected with Basic Auth
+* GET `/posters/<file>` - cached poster images
+
+## Posters
+
+Every screening on the display shows its film poster. Posters are looked up automatically after each XML upload, and every hour for films that don't have one yet:
+
+1. a manual override in `posters/overrides/<film-key>.jpg` (`png` and `webp` work too)
+2. the Filmhuis Den Haag website, matched on the ScreenWriter session id, then on title
+3. TMDB, only when `TMDB_API_KEY` is set (check TMDB's licence terms first)
+
+The film key is the title in lower case with accents and punctuation removed: `L'Étranger - EN subs` becomes `letranger`. Posters are scaled down and cached in `posters/`, so the display keeps working without internet. Films without a poster show a quiet placeholder. See [ADR-003](docs/adr/ADR-003-Film-Posters.md).
+
+Settings (environment variables or `.env`): `POSTERS_ENABLED`, `POSTER_DIR`, `POSTER_HEIGHT`, `POSTER_REFRESH_MINUTES`, `POSTER_RETRY_HOURS`, `POSTER_WEBSITE_URL`, `POSTER_ASSET_BASE_URL`, `TMDB_API_KEY`.
 
 ## Run
 

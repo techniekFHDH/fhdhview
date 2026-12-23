@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     api_password: str = "testertje"
     sql_file_name: str = "database.db"
     timezone: str = "Europe/Amsterdam"
+
+    # Posters: see docs/adr/ADR-003-Film-Posters.md
+    posters_enabled: bool = True
+    poster_dir: str = "posters"
+    poster_height: int = 600
+    poster_refresh_minutes: int = 60
+    poster_retry_hours: int = 6
+    poster_website_url: str = "https://filmhuisdenhaag.nl"
+    poster_asset_base_url: str = "https://s3.eu-west-1.amazonaws.com/assets.filmhuisdenhaag.nl/"
+    tmdb_api_key: str | None = None
     prices: PriceTable = Field(default_factory=lambda: PriceTable(
         prijzen=[
             PriceRow(label="Standaard", price="€ 12,50", price_new="€ 13,00"),

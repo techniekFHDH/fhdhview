@@ -1,0 +1,41 @@
+# ADR-003 Film Posters
+
+Date: 2026-12-23
+
+## Context
+
+The info screen should show the poster of each film next to its screening, so visitors recognise films at a glance. This has to work without manual work every week.
+
+The ScreenWriter XML only contains a session id and a title per screening: no film id, no images. A poster therefore has to come from another source, matched on session id or title.
+
+Sources that were considered:
+
+* **Filmhuis Den Haag website** (filmhuisdenhaag.nl, Statamic CMS). Every film in the programme has its Dutch release poster (assets named `*_ps_*`, originals of about 1984×2834 in a public S3 bucket). The homepage film cards link every screening with `data-screening-id`, which is the same session id as in the XML, so screenings can be matched exactly. It covers niche, festival and re-release titles because the programme team already uploads them. There is no public API: the Statamic REST/GraphQL endpoints are not enabled, so the HTML has to be read.
+* **TMDB.** A good API with broad coverage, but the free licence excludes commercial use without a written agreement, matching is by title only, and Dutch posters or small arthouse titles are often missing.
+* **OMDb, fanart.tv and similar.** Title-based too, with the same licensing and coverage questions.
+* **ScreenWriter.** The export contains no artwork, and none is documented.
+
+## Decision
+
+Posters are resolved by a small service (`fhdhview/services/posters`) with an ordered list of sources:
+
+1. manual override files in `posters/overrides/<film-key>.*`
+2. the Filmhuis website, matched on session id
+3. the Filmhuis website, matched on title, allowing noise words such as `en subs` or `digitale restauratie`
+4. the film's page on the website, `/films/<film-key>`, through its `og:image`
+5. TMDB, only when `TMDB_API_KEY` is set
+
+Lookups run in the background after every XML upload and once an hour for films without a poster, so a film added to the website later still gets its poster. Results are kept per film key in the `filmposter` table, across uploads. Originals are downloaded once, scaled to 600 px high, and served locally from `/posters`, so the display never depends on the internet. Any failure leaves the film with a typographic placeholder, never a broken display.
+
+On the screen the poster sits in the 70×100 Dutch poster format at the height of a row, so 8 screenings still fit on a 1080p display.
+
+## Consequences
+
+* Reading HTML is fragile: a website redesign can stop new posters from being found. Existing posters stay cached, and the failure shows in the logs.
+* Poster artwork is owned by distributors and studios. These are the same promotional posters the cinema already publishes on its own website.
+
+## Future Improvements
+
+* Enable the Statamic REST API (or a small JSON feed) on the website for films and their poster assets, and use it instead of the HTML. This turns the website source into a stable contract.
+* Let staff upload or override a poster from the `/admin` page.
+* Show the poster on per-theatre-room displays, once those exist (see ADR-001).

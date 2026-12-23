@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.api.deps import check_auth, get_session
+from fhdhview.services.posters.resolver import refresh_posters, trigger_refresh
 from fhdhview.services.screenwriter.importer import import_sessions
 from fhdhview.services.screenwriter.parser import XmlParseError, parse_screenwriter_xml
 
@@ -51,5 +52,16 @@ async def upload_file(
         )
 
     await import_sessions(aampos, session=session)
+    trigger_refresh()
 
     return JSONResponse(content={"filename": file.filename, "size": len(contents)})
+
+
+@router.post("/posters/refresh", response_class=JSONResponse)
+async def refresh_poster_cache(
+    force: bool = False,
+    session: AsyncSession = Depends(get_session)
+):
+    """Look up posters now; ``force=true`` also re-fetches films that already have one."""
+    stats = await refresh_posters(session, force=force)
+    return JSONResponse(content=stats)

@@ -5,12 +5,36 @@ function hhmm(iso) {
   return iso.slice(11, 16);
 }
 
+// escape text for use in HTML (titles come from the XML)
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// first letter of the title, skipping articles: "The Plague" -> "P"
+function initial(title) {
+  const words = String(title || "").replace(/^(the|a|an|de|het|een|la|le|les|el|l')\s*/i, "");
+  const m = words.match(/[\p{L}\p{N}]/u);
+  return m ? m[0].toUpperCase() : "";
+}
+
+// poster over a quiet typographic placeholder; if the image is missing or
+// fails to load, the placeholder is what remains
+function poster(f) {
+  const img = f.poster
+    ? `<img src="${esc(f.poster)}" alt="" decoding="async" onerror="this.remove()">`
+    : "";
+  return `<div class="poster"><span class="poster-empty" aria-hidden="true">${esc(initial(f.title))}</span>${img}</div>`;
+}
+
 // map kijkwijzer codes to /static/<name>.png
 function kijkwijzerIcons(codes) {
   return (codes || []).map(c =>
     `<img class="kijkwijzer" src="/static/kw/${c}.png" alt="${c}">`
   ).join("");
 }
+
+let lastFilmsHtml = null;
 
 function renderFilms(films) {
   const rows = (films || []).map(f => {
@@ -24,10 +48,11 @@ function renderFilms(films) {
 
     return `
     <div class="film">
+      ${poster(f)}
       <div class="times"><div class="start">${hhmm(f.start)}</div><div class="end">${hhmm(f.end)}</div></div>
       <div class="icons">${kijkwijzerIcons(f.kijkwijzer)}</div>
       <div class="info">
-        <div class="title">${f.title}</div>
+        <div class="title">${esc(f.title)}</div>
         <div class="meta">
           ${isBoutique
             ? `<span class="pill">Zaal 6 - Boutique Cinema</span>`
@@ -38,8 +63,12 @@ function renderFilms(films) {
       ${badge}
     </div>`;
   }).join("");
-  document.getElementById("films").innerHTML =
-  rows + `<div class="film" "film-spacer" aria-hidden="true"></div>`;
+  const html = rows + `<div class="film film-spacer" aria-hidden="true"></div>`;
+  // only touch the DOM when something changed, so posters don't flicker on refresh
+  if (html !== lastFilmsHtml) {
+    document.getElementById("films").innerHTML = html;
+    lastFilmsHtml = html;
+  }
 }
 
 const MONTHS_NL = ["jan", "feb", "mrt", "apr", "mei", "jun",
