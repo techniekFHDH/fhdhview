@@ -11,32 +11,96 @@
         <br>
         <br>
         <h1>Upload a schedule</h1>
+        <p>Choose a ScreenWriter XML, or a tested schedule file (.zip).</p>
         <form id="upload-form">
-        <input type="file" name="file" required>
+        <input type="file" name="file" accept=".xml,.zip" required>
         <button type="submit">Upload</button>
         </form>
         <p id="message"></p>
+        <section id="status" hidden>
+            <h2>Current schedule</h2>
+            <p id="summary"></p>
+            <ul id="missing"></ul>
+            <button id="recheck">Check images again</button>
+            <button id="download">Download file for the live server</button>
+        </section>
         <script>
-        const form = document.getElementById("upload-form");
-        const message = document.getElementById("message");
+        const $ = (id) => document.getElementById(id);
+        // without a login from the address bar (http://user:pass@...), which fetch refuses
+        const url = (path) => location.origin + path;
+        const form = $("upload-form");
+        let timer;
+
+        function say(text, color) {
+            $("message").style.color = color || "";
+            $("message").textContent = text;
+        }
+
+        async function errorText(res) {
+            try {
+                const detail = (await res.json()).detail;
+                if (typeof detail === "string") return detail;
+            } catch { /* not JSON, e.g. an error page from a proxy */ }
+            return res.status === 413 ? "The server refuses files this large (413)." : `Failed (error ${res.status}).`;
+        }
+
+        async function showStatus() {
+            clearTimeout(timer);
+            try {
+                const res = await fetch(url("/admin/status"), { cache: "no-store" });
+                if (!res.ok) return;
+                const s = await res.json();
+                $("status").hidden = !s.filename;
+                $("recheck").disabled = $("download").disabled = s.checking;
+                $("missing").replaceChildren();
+                if (s.checking) {
+                    $("summary").textContent = `${s.filename}: ${s.films} films. Looking for images, this takes a minute or two...`;
+                    timer = setTimeout(showStatus, 3000);
+                    return;
+                }
+                $("summary").textContent = `${s.filename}: ${s.films} films. ` +
+                    (s.missing.length ? `${s.missing.length} without an image:` : "All films have an image.");
+                for (const title of s.missing) {
+                    const li = document.createElement("li");
+                    li.textContent = title;
+                    $("missing").append(li);
+                }
+            } catch { timer = setTimeout(showStatus, 5000); }
+        }
+
         form.onsubmit = async (e) => {
             e.preventDefault();
-            message.textContent = "Uploading...";
+            say("Uploading...");
             try {
-            const res = await fetch("/admin/upload", { method: "POST", body: new FormData(form) });
-            const data = await res.json();
-            if (res.ok) {
-                message.style.color = "green";
-                message.textContent = `Uploaded ${data.filename} (${data.size} bytes).`;
-            } else {
-                message.style.color = "red";
-                message.textContent = data.detail;
-            }
+                const res = await fetch(url("/admin/upload"), { method: "POST", body: new FormData(form) });
+                if (res.ok) {
+                    const data = await res.json();
+                    say(`Uploaded ${data.filename}` + (data.images ? ` with ${data.images} images.` : "."), "green");
+                    setTimeout(showStatus, 500);
+                } else {
+                    say(await errorText(res), "red");
+                }
             } catch {
-            message.style.color = "red";
-            message.textContent = "Upload failed (network error).";
+                say("Upload failed (network error).", "red");
             }
         };
+
+        $("recheck").onclick = async () => {
+            $("recheck").disabled = $("download").disabled = true;
+            $("summary").textContent = "Checking images...";
+            try { await fetch(url("/admin/posters/refresh"), { method: "POST" }); } catch { /* status shows it */ }
+            showStatus();
+        };
+        $("download").onclick = async () => {
+            const res = await fetch(url("/admin/bundle"));
+            if (!res.ok) return say(await errorText(res), "red");
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(await res.blob());
+            a.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition"))[1];
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        };
+        showStatus();
         </script>
     </body>
 </html>

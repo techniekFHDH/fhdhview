@@ -410,6 +410,15 @@ async def test_tmdb_tries_title_without_series_label(db_session: AsyncSession, p
     assert asked == ["The Court Jester - Medieval Revival", "The Court Jester"]
 
 
+@pytest.mark.asyncio
+async def test_retry_repeats_a_recent_failure(db_session: AsyncSession, posters):
+    db_session.add(screening(97, "Unknown Film"))
+    await db_session.commit()
+    assert (await resolver.refresh_posters(db_session))["checked"] == 1
+    assert (await resolver.refresh_posters(db_session))["checked"] == 0
+    assert (await resolver.refresh_posters(db_session, retry=True))["checked"] == 1
+
+
 def test_frontend_is_revalidated(client):
     assert client.get("/static/info.js").headers["cache-control"] == "no-cache"
     assert client.get("/info").headers["cache-control"] == "no-cache"

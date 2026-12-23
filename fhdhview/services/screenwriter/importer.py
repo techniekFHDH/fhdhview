@@ -32,7 +32,7 @@ KNOWN_SCREENING_NOTES = frozenset({
 })
 
 
-def _clean_title(title: str) -> str:
+def clean_title(title: str) -> str:
     """Peel off trailing presentation notes using an explicit blacklist."""
     for dash in DASH_DELIMITERS:
         while dash in title:
@@ -84,7 +84,7 @@ async def import_sessions(data: AAMPos, session: AsyncSession):
             start=screening.start,
             end=screening.end,
             duration=screening.feature_duration,
-            title=_clean_title(screening.title),
+            title=clean_title(screening.title),
             rating=screening.rating,
             seats_total=screening.seats_available,
             seats_sold=screening.seats_sold,

@@ -17,7 +17,9 @@ Stills (for the wide layout) come from a manual override in
 ``<poster_dir>/overrides/stills/``, else from the film's page on the website:
 its first ``_st_`` still, else its preview image if that is landscape.
 
-A film whose lookup fails keeps the image it already had.
+A film whose lookup fails keeps the image it already had. Images that came in a
+bundle (see ``fhdhview.services.bundle``) were checked by a person, so a forced
+refresh leaves them alone.
 
 Images are cached in ``<poster_dir>`` (stills in ``stills/``) and served from
 ``/posters``, so the display never depends on the internet while running.
@@ -195,16 +197,17 @@ def download(found: Found, target: Path, height: int) -> str | None:
     return None
 
 
-def _needs_lookup(kind: Kind, film: Film, row: FilmImage | None, force: bool) -> bool:
+def _needs_lookup(kind: Kind, film: Film, row: FilmImage | None, force: bool,
+                  retry: bool = False) -> bool:
     override = find_override(film.key, kind)
     if override is not None:
         return row is None or row.source != "manual" or \
             datetime.fromtimestamp(override.stat().st_mtime, UTC).replace(tzinfo=None) > row.checked_at
-    if force or row is None:
+    if row is None or (force and row.source != "bundle"):
         return True
     if row.file:
         return not (image_dir(kind) / row.file).is_file()
-    return utcnow() - row.checked_at > timedelta(hours=settings.poster_retry_hours)
+    return retry or utcnow() - row.checked_at > timedelta(hours=settings.poster_retry_hours)
 
 
 async def schedule_films(session: AsyncSession) -> list[Film]:
@@ -222,8 +225,12 @@ async def _rows(session: AsyncSession, kind: Kind, keys: list[str]) -> dict[str,
     return {r.key: r for r in result.all()}
 
 
-async def refresh_posters(session: AsyncSession, force: bool = False) -> dict[str, int]:
-    """Look up posters and stills for films in the schedule that don't have one yet."""
+async def refresh_posters(session: AsyncSession, force: bool = False,
+                          retry: bool = False) -> dict[str, int]:
+    """Look up posters and stills for films in the schedule that don't have one yet.
+
+    A failed lookup is repeated after ``poster_retry_hours``, or now with ``retry``.
+    """
     async with _lock:
         ensure_dirs()
         films = await schedule_films(session)
@@ -232,7 +239,7 @@ async def refresh_posters(session: AsyncSession, force: bool = False) -> dict[st
         for kind in kinds():
             rows = await _rows(session, kind, keys)
             work += [(kind, f, rows.get(f.key)) for f in films
-                     if _needs_lookup(kind, f, rows.get(f.key), force)]
+                     if _needs_lookup(kind, f, rows.get(f.key), force, retry)]
 
         stats = {"films": len(films), "checked": 0, "found": 0,
                  "stills_checked": 0, "stills_found": 0}
@@ -286,20 +293,59 @@ async def refresh_posters(session: AsyncSession, force: bool = False) -> dict[st
         return stats
 
 
-async def _run_refresh(force: bool = False) -> None:
+def is_refreshing() -> bool:
+    return _lock.locked()
+
+
+async def install_images(session: AsyncSession, titles: list[str],
+                         files: dict[str, dict[str, bytes]]) -> int:
+    """Store checked JPEGs from a bundle (kind -> film key -> data) for these titles."""
+    films = {film_key(t): t for t in titles}
+    installed = 0
+    async with _lock:
+        ensure_dirs()
+        for kind in kinds():
+            wanted = {k: d for k, d in files.get(kind.name, {}).items() if k in films}
+            rows = await _rows(session, kind, list(wanted))
+            for key, data in wanted.items():
+                target = image_dir(kind) / f"{key}.jpg"
+                tmp = target.with_suffix(".tmp")
+                tmp.write_bytes(data)
+                tmp.replace(target)
+                row = rows.get(key) or kind.model(key=key, title=films[key], checked_at=utcnow())
+                row.title, row.checked_at = films[key], utcnow()
+                row.file, row.source, row.source_url = target.name, "bundle", None
+                session.add(row)
+                installed += 1
+        await session.commit()
+    return installed
+
+
+async def cached_files(session: AsyncSession) -> dict[str, dict[str, Path]]:
+    """kind -> film key -> cached image, for the films in the schedule."""
+    keys = [f.key for f in await schedule_films(session)]
+    out: dict[str, dict[str, Path]] = {}
+    for kind in kinds():
+        rows = await _rows(session, kind, keys)
+        paths = {k: image_dir(kind) / r.file for k, r in rows.items() if r.file}
+        out[kind.name] = {k: p for k, p in sorted(paths.items()) if p.is_file()}
+    return out
+
+
+async def _run_refresh(force: bool = False, retry: bool = False) -> None:
     from fhdhview.core.database import async_session
     try:
         async with async_session() as session:
-            await refresh_posters(session, force=force)
+            await refresh_posters(session, force=force, retry=retry)
     except Exception:
         log.exception("Poster refresh failed")
 
 
-def trigger_refresh(force: bool = False) -> None:
+def trigger_refresh(force: bool = False, retry: bool = False) -> None:
     """Start a refresh in the background (does nothing when posters are disabled)."""
     if not settings.posters_enabled:
         return
-    task = asyncio.get_running_loop().create_task(_run_refresh(force))
+    task = asyncio.get_running_loop().create_task(_run_refresh(force, retry))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 

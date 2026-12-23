@@ -1,15 +1,36 @@
 # SPDX-FileCopyrightText: 2026 Filmhuis Den Haag
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import asyncio
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.api.deps import check_auth, get_session
-from fhdhview.services.posters.resolver import refresh_posters, trigger_refresh
-from fhdhview.services.screenwriter.importer import import_sessions
+from fhdhview.core.config import settings
+from fhdhview.models.upload import LastUpload
+from fhdhview.services.bundle import (
+    MAX_BUNDLE_BYTES,
+    MAX_XML_BYTES,
+    Bundle,
+    BundleError,
+    read_bundle,
+    write_bundle,
+)
+from fhdhview.services.posters.resolver import (
+    cached_files,
+    install_images,
+    is_refreshing,
+    refresh_posters,
+    schedule_films,
+    trigger_refresh,
+    utcnow,
+)
+from fhdhview.services.screenwriter.importer import clean_title, import_sessions
 from fhdhview.services.screenwriter.parser import XmlParseError, parse_screenwriter_xml
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -30,31 +51,71 @@ async def upload_file(
     file: UploadFile = File(...),
     session: AsyncSession = Depends(get_session)
 ):
-    if not file.filename or not file.filename.lower().endswith(".xml"):
+    """A ScreenWriter XML, or a bundle (.zip) made with ``GET /admin/bundle``."""
+    name = file.filename or ""
+    is_bundle = name.lower().endswith(".zip")
+    if not is_bundle and not name.lower().endswith(".xml"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="File must be an XML file"
+            detail="File must be an XML file or a bundle (.zip)"
         )
 
     contents = await file.read()
-    if len(contents) > 10 * 1024 * 1024:
+    if len(contents) > (MAX_BUNDLE_BYTES if is_bundle else MAX_XML_BYTES):
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="File too large"
         )
 
+    # check everything first, so a bad file leaves the display as it was
     try:
-        aampos = parse_screenwriter_xml(contents)
-    except XmlParseError as e:
+        bundle = await asyncio.to_thread(read_bundle, contents) if is_bundle else Bundle(xml=contents)
+        aampos = parse_screenwriter_xml(bundle.xml)
+    except (BundleError, XmlParseError) as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(e)
         )
 
+    # images before the schedule, so the display never shows a film without its image
+    installed = 0
+    if is_bundle:
+        titles = [clean_title(s.title) for s in aampos.sessions.root]
+        installed = await install_images(session, titles, bundle.images)
+    await session.merge(LastUpload(id=1, filename=name, xml=bundle.xml, uploaded_at=utcnow()))
     await import_sessions(aampos, session=session)
-    trigger_refresh()
+    trigger_refresh(retry=True)
 
-    return JSONResponse(content={"filename": file.filename, "size": len(contents)})
+    return JSONResponse(content={"filename": name, "size": len(contents), "images": installed})
+
+
+@router.get("/status", response_class=JSONResponse)
+async def schedule_status(session: AsyncSession = Depends(get_session)):
+    """What is on the display now, and which films have no image at all."""
+    last = await session.get(LastUpload, 1)
+    films = await schedule_films(session)
+    files = await cached_files(session)
+    have = {key for by_key in files.values() for key in by_key}
+    return JSONResponse(content={
+        "filename": last.filename if last else None,
+        "films": len(films),
+        "missing": sorted(f.title for f in films if f.key not in have),
+        "checking": is_refreshing(),
+    })
+
+
+@router.get("/bundle")
+async def download_bundle(session: AsyncSession = Depends(get_session)):
+    """The current schedule and its images as one file, for the live server."""
+    last = await session.get(LastUpload, 1)
+    if last is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Upload a schedule first")
+    if is_refreshing():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Still looking for images, try again in a minute")
+    data = await asyncio.to_thread(write_bundle, last.xml, await cached_files(session))
+    name = f"filmhuis-{datetime.now(ZoneInfo(settings.timezone)):%Y-%m-%d-%H%M}.zip"
+    return Response(data, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @router.post("/posters/refresh", response_class=JSONResponse)
@@ -63,5 +124,5 @@ async def refresh_poster_cache(
     session: AsyncSession = Depends(get_session)
 ):
     """Look up posters now; ``force=true`` also re-fetches films that already have one."""
-    stats = await refresh_posters(session, force=force)
+    stats = await refresh_posters(session, force=force, retry=True)
     return JSONResponse(content=stats)

@@ -6,7 +6,7 @@
 import re
 import unicodedata
 
-from fhdhview.services.screenwriter.importer import _clean_title
+from fhdhview.services.screenwriter.importer import clean_title
 
 # Words that may follow a film's name in a title or slug without making it
 # a different film: "Fjord - EN subs", "persona-digitale-restauratie", ...
@@ -23,7 +23,7 @@ _ORDINAL = re.compile(r"^\d+(st|nd|rd|th|e|ste)$")
 
 def film_key(title: str) -> str:
     """'L'Étranger - EN subs' -> 'letranger' (the same shape as website slugs)."""
-    text = unicodedata.normalize("NFKD", _clean_title(title))
+    text = unicodedata.normalize("NFKD", clean_title(title))
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
     text = re.sub(r"['’`´]", "", text)
     text = text.replace("&", " and ")
@@ -52,7 +52,7 @@ def title_variants(title: str) -> list[str]:
     'How to Train Your Dragon - Medieval Revival' -> also 'How to Train Your Dragon';
     'STUDIO F presents: The Muppet Christmas Carol' -> also 'The Muppet Christmas Carol'.
     """
-    out = [_clean_title(title)]
+    out = [clean_title(title)]
     if " - " in out[0]:
         out.append(out[0].split(" - ")[0].strip())
     for t in list(out):

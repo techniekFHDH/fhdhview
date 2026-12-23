@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fhdhview.services.screenwriter.importer import _clean_title
+from fhdhview.services.screenwriter.importer import clean_title
 from fhdhview.services.screenwriter.schema import AAMPos
 
 
@@ -30,23 +30,23 @@ def test_broken_xml():
 
 def test_clean_title():
         # Basic cases
-        assert _clean_title("Good Movie - EN subs") == "Good Movie"
-        assert _clean_title("Good Movie- EN subs") == "Good Movie"
-        assert _clean_title("Good Movie - en subs") == "Good Movie"
-        assert _clean_title("Good Movie - NL sub") == "Good Movie"
+        assert clean_title("Good Movie - EN subs") == "Good Movie"
+        assert clean_title("Good Movie- EN subs") == "Good Movie"
+        assert clean_title("Good Movie - en subs") == "Good Movie"
+        assert clean_title("Good Movie - NL sub") == "Good Movie"
 
         # Presentation / talk variations
-        assert _clean_title("Good Movie - met inleiding") == "Good Movie"
-        assert _clean_title("Good Movie - met inleiding en nagesprek") == "Good Movie"
-        assert _clean_title("Good Movie – met nagesprek") == "Good Movie"
-        assert _clean_title("Good Movie - met voorfilms en nagesprek") == "Good Movie"
-        assert _clean_title("Good Movie - EN subs met inleiding") == "Good Movie"
+        assert clean_title("Good Movie - met inleiding") == "Good Movie"
+        assert clean_title("Good Movie - met inleiding en nagesprek") == "Good Movie"
+        assert clean_title("Good Movie – met nagesprek") == "Good Movie"
+        assert clean_title("Good Movie - met voorfilms en nagesprek") == "Good Movie"
+        assert clean_title("Good Movie - EN subs met inleiding") == "Good Movie"
 
         # Stacked suffixes
-        assert _clean_title("Good Movie - met inleiding - EN subs") == "Good Movie"
+        assert clean_title("Good Movie - met inleiding - EN subs") == "Good Movie"
 
         # Titles that should NOT be modified
-        assert _clean_title("Good Movie") == "Good Movie"
-        assert _clean_title("De la Comédie-Française") == "De la Comédie-Française"
-        assert _clean_title("Dikkie Dik (re-release)") == "Dikkie Dik (re-release)"
-        assert _clean_title("Aguirre - Epic Summer - EN subs") == "Aguirre - Epic Summer"
+        assert clean_title("Good Movie") == "Good Movie"
+        assert clean_title("De la Comédie-Française") == "De la Comédie-Française"
+        assert clean_title("Dikkie Dik (re-release)") == "Dikkie Dik (re-release)"
+        assert clean_title("Aguirre - Epic Summer - EN subs") == "Aguirre - Epic Summer"
