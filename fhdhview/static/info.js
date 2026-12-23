@@ -232,3 +232,13 @@ if (!("preview" in document.body.dataset)) {
   setInterval(refresh, POLL_MS);    // poll every 5 minutes
   setInterval(renderClock, 30_000); // keep the clock accurate
 }
+
+// the same picture in any window: everything grows or shrinks together
+function fitScreen() {
+  const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.documentElement.style.setProperty("--scale", scale || 1);
+}
+if (!("preview" in document.body.dataset)) {
+  fitScreen();
+  addEventListener("resize", fitScreen);
+}

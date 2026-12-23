@@ -31,7 +31,9 @@ body {
   overflow: hidden;
 }
 .screen {
-  display: grid; grid-template-columns: 1fr 30%; height: 100vh;
+  display: grid; grid-template-columns: 1fr 30%;
+  /* designed for 1920x1080; info.js scales it to other windows and screens */
+  zoom: var(--scale, 1); height: calc(100vh / var(--scale, 1));
   grid-template-rows: minmax(0, 1fr);   /* never taller than the screen, whatever the sidebar holds */
 }
 
