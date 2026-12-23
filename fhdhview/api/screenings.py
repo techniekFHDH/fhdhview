@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.api.deps import get_session
 from fhdhview.core.config import PriceTable, settings
-from fhdhview.models.screening import Screening
+from fhdhview.models.screening import RemovedScreening, Screening
 from fhdhview.schemas.screening import ScreeningRead
 from fhdhview.services.posters.keys import film_key
 from fhdhview.services.posters.resolver import crop_positions, image_urls
@@ -43,6 +43,7 @@ async def get_infodesk_screenings(
         select(Screening)
         .where(Screening.start > now - timedelta(minutes=10))
         .where(Screening.start < today + timedelta(days=1))
+        .where(col(Screening.session).not_in(select(RemovedScreening.session)))
         .order_by(col(Screening.start))
         .limit(8)
     )

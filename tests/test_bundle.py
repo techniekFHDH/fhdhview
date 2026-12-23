@@ -3,7 +3,9 @@
 
 import io
 import zipfile
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -110,3 +112,44 @@ def test_bad_bundle_changes_nothing(client: TestClient, folder: Path):
     assert upload(client, "bad.zip", bad).status_code == 422
     assert client.get("/admin/status", auth=AUTH).json() == status
     assert not (folder / f"{KEY}.jpg").exists()
+
+
+def test_removed_screening_stays_off(client: TestClient):
+    upload(client, "week.xml", XML)
+
+    def schedule():
+        return client.get("/admin/schedule", auth=AUTH).json()
+
+    def remove(screening, removed=True):
+        return client.post("/admin/remove", auth=AUTH, json={"screening": screening, "removed": removed}).status_code
+
+    def in_bundle():
+        xml = read_bundle(client.get("/admin/bundle", auth=AUTH).content).xml
+        return {s.session_id for s in parse_screenwriter_xml(xml).sessions.root}
+
+    ids = [s["session"] for s in schedule()]
+    assert client.post("/admin/remove", json={"screening": ids[0], "removed": True}).status_code == 401
+    assert remove(ids[0]) == 200 and remove(ids[0]) == 200
+    assert [s["session"] for s in schedule() if s["removed"]] == [ids[0]]
+    assert in_bundle() == set(ids[1:])
+
+    upload(client, "again.xml", XML)            # the next export still has it
+    assert in_bundle() == set(ids[1:])
+
+    assert remove(ids[0], removed=False) == 200
+    assert in_bundle() == set(ids)
+    assert remove(1) == 404
+    for i in ids:
+        remove(i)
+    assert client.get("/admin/bundle", auth=AUTH).status_code == 409
+
+
+def test_removed_screening_is_not_on_the_display(client: TestClient):
+    now = datetime.now(ZoneInfo(settings.timezone))
+    old = parse_screenwriter_xml(XML).sessions.root[0].start.strftime("%Y%m%d%H%M")
+    upload(client, "week.xml", XML.replace(f"<start>{old}<".encode(), f"<start>{now:%Y%m%d%H%M}<".encode()))
+    shown = client.get("/api/screenings").json()
+    assert shown
+    for s in client.get("/admin/schedule", auth=AUTH).json():
+        client.post("/admin/remove", auth=AUTH, json={"screening": s["session"], "removed": True})
+    assert client.get("/api/screenings").json() == []

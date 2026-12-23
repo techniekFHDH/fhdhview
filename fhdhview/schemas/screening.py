@@ -25,3 +25,10 @@ class ScreeningRead(SQLModel):
     poster: str | None = None
     still: str | None = None
     crop: int | None = None      # 0 = top of the picture, 100 = bottom
+
+
+class ScreeningPreview(ScreeningRead):
+    """A screening in the preview, which also shows the removed ones."""
+
+    session: int
+    removed: bool = False

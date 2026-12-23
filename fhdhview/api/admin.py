@@ -14,9 +14,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from fhdhview.api.deps import check_auth, get_session
 from fhdhview.api.screenings import read_with_images
 from fhdhview.core.config import settings
-from fhdhview.models.screening import Screening
+from fhdhview.models.screening import RemovedScreening, Screening
 from fhdhview.models.upload import LastUpload
-from fhdhview.schemas.screening import ScreeningRead
+from fhdhview.schemas.screening import ScreeningPreview
 from fhdhview.services.bundle import (
     MAX_BUNDLE_BYTES,
     MAX_XML_BYTES,
@@ -38,7 +38,11 @@ from fhdhview.services.posters.resolver import (
     utcnow,
 )
 from fhdhview.services.screenwriter.importer import clean_title, import_sessions
-from fhdhview.services.screenwriter.parser import XmlParseError, parse_screenwriter_xml
+from fhdhview.services.screenwriter.parser import (
+    XmlParseError,
+    parse_screenwriter_xml,
+    without_sessions,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -117,10 +121,35 @@ async def preview_page():
     return FileResponse(BASE_DIR / "html" / "preview.html", headers={"Cache-Control": "no-cache"})
 
 
-@router.get("/schedule", response_model=list[ScreeningRead])
-async def whole_schedule(session: AsyncSession = Depends(get_session)) -> list[ScreeningRead]:
-    query = select(Screening).order_by(col(Screening.start))
-    return await read_with_images(session, (await session.exec(query)).all())
+@router.get("/schedule", response_model=list[ScreeningPreview])
+async def whole_schedule(session: AsyncSession = Depends(get_session)) -> list[ScreeningPreview]:
+    screenings = (await session.exec(select(Screening).order_by(col(Screening.start)))).all()
+    removed = await removed_ids(session)
+    return [
+        ScreeningPreview(**read.model_dump(), session=s.session, removed=s.session in removed)
+        for s, read in zip(screenings, await read_with_images(session, screenings), strict=True)
+    ]
+
+
+async def removed_ids(session: AsyncSession) -> set[int]:
+    return set((await session.exec(select(RemovedScreening.session))).all())
+
+
+@router.post("/remove")
+async def remove_screening(
+    screening: int = Body(), removed: bool = Body(), session: AsyncSession = Depends(get_session)
+):
+    """Take one screening off the display and out of the bundle, or put it back."""
+    row = await session.get(RemovedScreening, screening)
+    if removed and row is None:
+        known = await session.exec(select(Screening).where(Screening.session == screening))
+        if known.first() is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "This screening is not in the schedule")
+        session.add(RemovedScreening(session=screening))
+    elif not removed and row is not None:
+        await session.delete(row)
+    await session.commit()
+    return {"ok": True}
 
 
 @router.post("/crop")
@@ -153,9 +182,12 @@ async def download_bundle(session: AsyncSession = Depends(get_session)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Upload a schedule first")
     if is_refreshing():
         raise HTTPException(status.HTTP_409_CONFLICT, "Still looking for images, try again in a minute")
+    if not await schedule_films(session):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Every screening has been removed")
+    xml = without_sessions(last.xml, await removed_ids(session))
     files = await cached_files(session)
     crops = await crop_positions(session, sorted({key for by_key in files.values() for key in by_key}))
-    data = await asyncio.to_thread(write_bundle, last.xml, files, crops)
+    data = await asyncio.to_thread(write_bundle, xml, files, crops)
     name = f"filmhuis-{datetime.now(ZoneInfo(settings.timezone)):%Y-%m-%d-%H%M}.zip"
     return Response(data, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

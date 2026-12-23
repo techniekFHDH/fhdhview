@@ -36,7 +36,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.core.config import settings
 from fhdhview.models.poster import FilmCrop, FilmImage, FilmPoster, FilmStill
-from fhdhview.models.screening import Screening
+from fhdhview.models.screening import RemovedScreening, Screening
 from fhdhview.services.posters import crop, http, images, tmdb, website
 from fhdhview.services.posters.keys import film_key, keys_match, title_variants
 
@@ -231,7 +231,8 @@ def _needs_lookup(kind: Kind, film: Film, row: FilmImage | None, force: bool,
 
 async def schedule_films(session: AsyncSession) -> list[Film]:
     films: dict[str, Film] = {}
-    for s in (await session.exec(select(Screening))).all():
+    query = select(Screening).where(col(Screening.session).not_in(select(RemovedScreening.session)))
+    for s in (await session.exec(query)).all():
         key = film_key(s.title)
         if key:
             films.setdefault(key, Film(key=key, title=s.title)).session_ids.add(s.session)

@@ -7,21 +7,33 @@ function dayName(iso) {
   return `${DAYS_NL[d.getDay()]} ${d.getDate()} ${MONTHS_NL[d.getMonth()]}`;
 }
 
-function renderPreview(films) {
+function byDay(films) {
   const days = new Map();
   for (const f of films) {
     const day = f.start.slice(0, 10);
     if (!days.has(day)) days.set(day, []);
     days.get(day).push(f);
   }
+  return days;
+}
+
+function renderPreview(films) {
+  const days = byDay(films);
   document.getElementById("films").innerHTML = [...days].map(([day, rows]) =>
     `<section id="d${day}"><h1>${dayName(day)}</h1>${rows.map(filmRow).join("")}`
     + `<div class="film film-spacer" aria-hidden="true"></div></section>`
   ).join("") || "<p>No schedule yet.</p>";
-  document.getElementById("days").innerHTML = [...days].map(([day, rows]) => {
+  renderDays(days);
+}
+
+function renderDays(days) {
+  document.getElementById("days").innerHTML = [...days].map(([day, all]) => {
+    const rows = all.filter(f => !f.removed);
     const cards = new Set(rows.filter(f => !f.still && !f.poster).map(f => f.title)).size;
-    return `<a class="price-row" href="#d${day}"><span>${dayName(day)}</span>`
-      + `<span>${rows.length} screenings${cards ? ` · ${cards} logo card` : ""}</span></a>`;
+    const notes = [`${rows.length} screenings`];
+    if (cards) notes.push(`${cards} logo card`);
+    if (rows.length < all.length) notes.push(`${all.length - rows.length} removed`);
+    return `<a class="price-row" href="#d${day}"><span>${dayName(day)}</span><span>${notes.join(" · ")}</span></a>`;
   }).join("");
 }
 
@@ -34,24 +46,43 @@ function addTools(films) {
       const button = document.createElement("button");
       button.textContent = label;
       button.disabled = path === "/admin/crop" && !films[i].still && !films[i].poster;
-      button.onclick = () => change(tools, path, films[i].title);
+      button.onclick = () => change(tools, path, { title: films[i].title });
       tools.append(button);
     }
-    tools.append(document.createElement("span"));
+    const remove = document.createElement("button");
+    remove.className = "remove";
+    remove.onclick = () => change(tools, "/admin/remove",
+      { screening: films[i].session, removed: !row.classList.contains("removed") });
+    tools.append(remove, document.createElement("span"));
     row.append(tools);
+  });
+  showRemoved(films);
+}
+
+// a removed screening stays in the preview, greyed out, so it can be put back
+function showRemoved(films) {
+  document.querySelectorAll("#films .film:not(.film-spacer)").forEach((row, i) => {
+    row.classList.toggle("removed", films[i].removed);
+    row.querySelector(".remove").textContent = films[i].removed ? "Put back" : "Remove";
   });
 }
 
-async function change(tools, path, title) {
+// one change at a time, so an older answer never overwrites a newer one
+let queue = Promise.resolve();
+function change(tools, path, body) {
+  tools.querySelectorAll("button").forEach(b => b.disabled = true);
+  queue = queue.then(() => send(tools, path, body));
+}
+
+async function send(tools, path, body) {
   const buttons = tools.querySelectorAll("button");
   const note = tools.querySelector("span");
-  buttons.forEach(b => b.disabled = true);
   note.textContent = "...";
   try {
     const res = await fetch(location.origin + path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     note.textContent = !res.ok ? data.detail : data.count ? `${data.number} of ${data.count}` : "";
@@ -75,6 +106,8 @@ async function updatePictures() {
   document.querySelectorAll("#films .film:not(.film-spacer) > .poster").forEach((el, i) => {
     if (poster(films[i]) !== poster(before[i])) el.outerHTML = poster(films[i]);
   });
+  showRemoved(films);
+  renderDays(byDay(films));
 }
 
 async function loadPreview() {

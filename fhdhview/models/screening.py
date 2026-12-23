@@ -36,3 +36,12 @@ class Screening(SQLModel, table=True):
     @field_serializer("kijkwijzer")
     def _serialize(self, v: list[KijkWijzer]) -> list[str]:
         return [r.value if isinstance(r, KijkWijzer) else r for r in v]
+
+
+class RemovedScreening(SQLModel, table=True):
+    """A screening taken off by hand in the preview, by its ScreenWriter session id.
+
+    Kept across uploads, so it stays off when the next export still has it.
+    """
+
+    session: int = Field(primary_key=True)
