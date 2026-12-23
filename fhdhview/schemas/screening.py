@@ -23,3 +23,4 @@ class ScreeningRead(SQLModel):
     kijkwijzer: list[KijkWijzer] = []
     tags: list[str] = []
     poster: str | None = None
+    still: str | None = None

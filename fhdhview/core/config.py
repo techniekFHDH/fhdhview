@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     posters_enabled: bool = True
     poster_dir: str = "posters"
     poster_height: int = 600
+    stills_enabled: bool = True
+    still_height: int = 480
     poster_refresh_minutes: int = 60
     poster_retry_hours: int = 6
     poster_website_url: str = "https://filmhuisdenhaag.nl"

@@ -111,8 +111,22 @@ def test_parse_film_page():
     assert film.title == "L'Étranger"
     assert film.asset_path == "assets/L-Etranger_ps_1.jpg"
 
+    # an og:image that is a still is not taken as the poster
     still = page.replace(asset("assets/L-Etranger_ps_1.jpg"), asset("assets/L-Etranger_st_1.jpg"))
-    assert website.parse_film_page(still, "letranger") is None
+    film = website.parse_film_page(still, "letranger")
+    assert film is not None and film.asset_path is None
+    assert website.parse_film_page("<html></html>", "letranger") is None
+
+
+def test_parse_film_page_stills():
+    def img(path, w, h):
+        return f'<img src="/img/asset/{asset(path)}?fm=jpg&amp;w={w}&amp;h={h}&amp;s=x">'
+    page = (img("assets/fjord_st_1.jpg", 768, 480) + img("assets/fjord_st_1.jpg", 1280, 800)
+            + img("assets/fjord_st_2.jpg", 1600, 1000))
+    film = website.parse_film_page(page, "fjord", BASE)
+    assert film is not None
+    assert film.still_path == "assets/fjord_st_1.jpg"           # the first still
+    assert film.still_url.startswith(f"{BASE}/img/asset/") and "w=1280" in film.still_url
 
 
 def test_original_url_quotes_path():
@@ -158,7 +172,7 @@ async def test_refresh_matches_by_session_then_title(db_session: AsyncSession, p
     await db_session.commit()
 
     stats = await resolver.refresh_posters(db_session)
-    assert stats == {"films": 4, "checked": 4, "found": 3}
+    assert stats == {"films": 4, "checked": 4, "found": 3, "stills_checked": 4, "stills_found": 0}
 
     rows = {r.key: r for r in (await db_session.exec(select(FilmPoster))).all()}
     assert rows["totally-different-xml-title"].source == "website:session:fjord"
@@ -174,7 +188,7 @@ async def test_refresh_matches_by_session_then_title(db_session: AsyncSession, p
     # a second run doesn't fetch anything again
     downloads.clear()
     stats = await resolver.refresh_posters(db_session)
-    assert stats["checked"] == 0 and downloads == []
+    assert stats["checked"] == 0 and stats["stills_checked"] == 0 and downloads == []
 
 
 @pytest.mark.asyncio
@@ -205,7 +219,7 @@ async def test_falls_back_to_card_image(db_session: AsyncSession, posters, monke
         return image_bytes(390, 520)
 
     monkeypatch.setattr(resolver.http, "get_bytes", flaky)
-    db_session.add(screening(1, "Fjord"))
+    db_session.add(screening(12072643, "Fjord"))
     await db_session.commit()
 
     stats = await resolver.refresh_posters(db_session)
@@ -241,3 +255,38 @@ async def test_api_returns_poster_url(client, db_session: AsyncSession, posters)
 
 def test_admin_refresh_requires_auth(client):
     assert client.post("/admin/posters/refresh").status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_stills_from_film_page(client, db_session: AsyncSession, posters, monkeypatch):
+    folder, _downloads = posters
+    page = website.WebsiteFilm(slug="fjord", title="Fjord", still_path="assets/fjord_st_1.jpg",
+                               still_url=f"{BASE}/img/asset/x?w=1280")
+    calls: list[str] = []
+
+    def fake_page(base, slug):
+        calls.append(slug)
+        return page if slug == "fjord" else None
+
+    monkeypatch.setattr(website, "fetch_film_page", fake_page)
+    db_session.add_all([screening(12072643, "Fjord"), screening(5, "Fjord", minutes=200)])
+    await db_session.commit()
+
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["stills_found"] == 1
+    assert calls == ["fjord"]                                    # pages fetched once per run
+    with Image.open(folder / "stills" / "fjord.jpg") as img:
+        assert img.height == settings.still_height
+
+    film = client.get("/api/screenings").json()[0]
+    assert film["poster"].startswith("/posters/fjord.jpg?v=")
+    assert film["still"].startswith("/posters/stills/fjord.jpg?v=")
+
+
+@pytest.mark.asyncio
+async def test_stills_can_be_disabled(db_session: AsyncSession, posters, monkeypatch):
+    monkeypatch.setattr(settings, "stills_enabled", False)
+    db_session.add(screening(12072643, "Fjord"))
+    await db_session.commit()
+    stats = await resolver.refresh_posters(db_session)
+    assert stats["found"] == 1 and stats["stills_checked"] == 0

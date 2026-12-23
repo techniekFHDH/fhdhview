@@ -6,10 +6,10 @@ from datetime import datetime
 from sqlmodel import Field, SQLModel
 
 
-class FilmPoster(SQLModel, table=True):
-    """A poster lookup result per film, keyed by its normalized title.
+class FilmImage(SQLModel):
+    """An image lookup result per film, keyed by its normalized title.
 
-    Kept across XML uploads, so posters are only fetched once per film.
+    Kept across XML uploads, so images are only fetched once per film.
     A row with ``file=None`` records a failed lookup, retried later.
     """
 
@@ -19,3 +19,11 @@ class FilmPoster(SQLModel, table=True):
     source: str | None = None
     source_url: str | None = None
     checked_at: datetime
+
+
+class FilmPoster(FilmImage, table=True):
+    """Portrait poster (70x100)."""
+
+
+class FilmStill(FilmImage, table=True):
+    """Landscape film still, for the wide layout."""

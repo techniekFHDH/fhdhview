@@ -1,5 +1,10 @@
 const POLL_MS = 5 * 60 * 1000;
 
+// layout: "poster" (default, 70x100 poster left) or "wide" (/info?layout=wide:
+// a very wide film still right of the info)
+const LAYOUT = new URLSearchParams(location.search).get("layout") === "wide" ? "wide" : "poster";
+document.body.classList.add(`layout-${LAYOUT}`);
+
 // "2026-10-13T17:30:00" -> "17:30"
 function hhmm(iso) {
   return iso.slice(11, 16);
@@ -18,13 +23,17 @@ function initial(title) {
   return m ? m[0].toUpperCase() : "";
 }
 
-// poster over a quiet typographic placeholder; if the image is missing or
-// fails to load, the placeholder is what remains
+// image over a quiet typographic placeholder; if the image is missing or
+// fails to load, the placeholder is what remains. The wide layout prefers a
+// landscape still and falls back to (a crop of) the poster.
 function poster(f) {
-  const img = f.poster
-    ? `<img src="${esc(f.poster)}" alt="" decoding="async" onerror="this.remove()">`
+  const src = LAYOUT === "wide" ? (f.still || f.poster) : f.poster;
+  const fromPoster = LAYOUT === "wide" && !f.still && f.poster;
+  const img = src
+    ? `<img src="${esc(src)}" alt="" decoding="async" onerror="this.remove()">`
     : "";
-  return `<div class="poster"><span class="poster-empty" aria-hidden="true">${esc(initial(f.title))}</span>${img}</div>`;
+  return `<div class="poster${fromPoster ? " from-poster" : ""}">`
+    + `<span class="poster-empty" aria-hidden="true">${esc(initial(f.title))}</span>${img}</div>`;
 }
 
 // map kijkwijzer codes to /static/<name>.png
@@ -44,7 +53,7 @@ function renderFilms(films) {
     const minsUntil = (start - new Date()) / 60000;
     const badge = ratio >= 1
     ? '<div class="badge-last uitverkocht">Uitverkocht</div>'
-    : "<div></div>";
+    : "";
 
     return `
     <div class="film">

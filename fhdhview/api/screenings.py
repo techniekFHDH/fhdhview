@@ -12,7 +12,7 @@ from fhdhview.api.deps import get_session
 from fhdhview.core.config import PriceTable, settings
 from fhdhview.models.screening import Screening
 from fhdhview.schemas.screening import ScreeningRead
-from fhdhview.services.posters.resolver import poster_urls
+from fhdhview.services.posters.resolver import image_urls
 
 router = APIRouter(prefix="/screenings", tags=["Screenings"])
 
@@ -36,11 +36,8 @@ async def get_infodesk_screenings(
         .limit(8)
     )
     screenings = (await session.exec(query)).all()
-    posters = await poster_urls(session, [s.title for s in screenings])
-    return [
-        ScreeningRead.model_validate(s).model_copy(update={"poster": posters.get(s.title)})
-        for s in screenings
-    ]
+    urls = await image_urls(session, [s.title for s in screenings])
+    return [ScreeningRead.model_validate(s).model_copy(update=urls[s.title]) for s in screenings]
 
 
 @router.get(

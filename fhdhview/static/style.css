@@ -176,3 +176,24 @@ body {
 .price-head.right { text-align: right; }
 
 .sidebar h3 { margin-top: 34px; font-size: 20px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 14px; }
+
+/* ---------- layout v2: very wide film still right of the info (/info?layout=wide) ---------- */
+.layout-wide { --wide-w: 368px; }   /* 4:1 at the 92px row height */
+.layout-wide .film { grid-template-columns: 90px 160px 1fr var(--wide-w); }
+.layout-wide .poster {
+  order: 10;                         /* same markup, image moves to the end of the row */
+  width: var(--wide-w);
+  aspect-ratio: 4 / 1;
+  margin: 0;
+  box-shadow: none;
+  /* fade in from the left so the still blends into the list */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 38%);
+          mask-image: linear-gradient(90deg, transparent 0, #000 38%);
+}
+.layout-wide .poster img { object-position: 50% 45%; }
+.layout-wide .poster.from-poster img { object-position: 50% 28%; }  /* key art, not the credits */
+.layout-wide .poster-empty { justify-content: flex-end; padding-right: 28px; }
+.layout-wide .badge-last {
+  position: absolute; z-index: 1;
+  right: 10px; top: 18px; margin: 0;
+}
