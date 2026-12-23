@@ -1,7 +1,7 @@
-// how often to fetch new data: every 5 minutes, or ?poll=<seconds> for local
+// how often to fetch new data: every minute, or ?poll=<seconds> for local
 // testing (the beta tester opens the display with poll=5)
 const POLL_S = Number(new URLSearchParams(location.search).get("poll"));
-const POLL_MS = POLL_S >= 1 ? POLL_S * 1000 : 5 * 60 * 1000;
+const POLL_MS = POLL_S >= 1 ? POLL_S * 1000 : 60 * 1000;
 
 // layouts, chosen with ?layout=:
 //   (none)       the final layout, v11
@@ -242,7 +242,7 @@ if (!("preview" in document.body.dataset)) {
   renderClock();
   setInterval(renderClock, 1_000);  // every second: updates minutes + blinks the colon
   refresh();                        // initial paint
-  setInterval(refresh, POLL_MS);    // poll every 5 minutes
+  setInterval(refresh, POLL_MS);    // poll every minute
   setInterval(renderClock, 30_000); // keep the clock accurate
 }
 

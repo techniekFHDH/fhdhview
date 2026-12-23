@@ -41,7 +41,7 @@ async def get_infodesk_screenings(
 
     query = (
         select(Screening)
-        .where(Screening.start > now - timedelta(minutes=10))
+        .where(Screening.start > now - timedelta(minutes=5))
         .where(Screening.start < today + timedelta(days=1))
         .where(col(Screening.session).not_in(select(RemovedScreening.session)))
         .order_by(col(Screening.start))

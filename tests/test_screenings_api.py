@@ -54,3 +54,16 @@ async def test_get_screening_prices(client):
     response = client.get("/api/screenings/prices")
     assert response.status_code == 200
     assert response.json() == settings.prices.model_dump(mode="json")
+
+
+@pytest.mark.asyncio
+async def test_film_disappears_five_minutes_after_the_start(client, db_session: AsyncSession):
+    now = datetime.now(tz=ZoneInfo(settings.timezone))
+    for minutes in (4, 6):
+        db_session.add(Screening(
+            session=minutes, screen=Screen.ONE, complex_ident="FDH",
+            start=now - timedelta(minutes=minutes), end=now + timedelta(minutes=90),
+            duration=90, title=f"Started {minutes}", rating=0, seats_total=100, seats_sold=10
+        ))
+    await db_session.commit()
+    assert [s["title"] for s in client.get("/api/screenings").json()] == ["Started 4"]
