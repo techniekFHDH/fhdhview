@@ -16,7 +16,7 @@ from fhdhview.services.posters.keys import film_key
 from fhdhview.services.screenwriter.importer import clean_title
 from fhdhview.services.screenwriter.parser import parse_screenwriter_xml
 
-AUTH = ("username", settings.api_password)
+AUTH = ("username", settings.api_password or "")
 XML = Path("tests/data/minimal.xml").read_bytes()
 KEY = film_key(clean_title(parse_screenwriter_xml(XML).sessions.root[0].title))
 

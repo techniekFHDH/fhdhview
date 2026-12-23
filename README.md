@@ -23,6 +23,10 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 * POST `/admin/posters/refresh` - look up missing posters now (`?force=true` re-fetches all), protected with Basic Auth
 * GET `/posters/<file>` - cached poster images
 
+## Admin password
+
+Set `API_PASSWORD` in `.env` (in the project root) before using `/admin`. There is no default: without it, every admin login is refused, while the display keeps working. The username can be anything.
+
 ## Weekly update
 
 1. Upload the ScreenWriter XML to `/admin` on a local copy and check `/info`. The page lists the films without an image.

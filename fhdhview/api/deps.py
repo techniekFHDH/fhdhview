@@ -20,6 +20,11 @@ async def get_session() -> AsyncGenerator[AsyncSession]:
 
 
 def check_auth(credentials: HTTPBasicCredentials = Depends(security)):
+    if not settings.api_password:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No admin password set: put API_PASSWORD in the server's .env and restart it",
+        )
     if not secrets.compare_digest(credentials.password.encode(), settings.api_password.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

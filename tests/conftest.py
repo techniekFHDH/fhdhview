@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import asyncio
+import os
 from collections.abc import AsyncGenerator, Iterator
 
 import pytest
@@ -10,6 +11,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
+
+os.environ["API_PASSWORD"] = "test-password"  # before the settings load; wins over a local .env
 
 from fhdhview.api.deps import get_session
 from fhdhview.core.config import settings

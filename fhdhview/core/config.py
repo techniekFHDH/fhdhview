@@ -21,7 +21,7 @@ class PriceTable(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
     debug: bool = False
-    api_password: str = "testertje"
+    api_password: str | None = None  # no default: without one, /admin refuses every login
     sql_file_name: str = "database.db"
     timezone: str = "Europe/Amsterdam"
 
