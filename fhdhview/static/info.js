@@ -1,13 +1,23 @@
-const POLL_MS = 5 * 60 * 1000;
+// how often to fetch new data: every 5 minutes, or ?poll=<seconds> for local
+// testing (the beta tester opens the display with poll=5)
+const POLL_S = Number(new URLSearchParams(location.search).get("poll"));
+const POLL_MS = POLL_S >= 1 ? POLL_S * 1000 : 5 * 60 * 1000;
 
 // layouts, chosen with ?layout=:
 //   (none)       v1: 70x100 poster left of the info
 //   wide         v2: very wide film still right of the info, fading in from the left
 //   wide-sharp   v3: as v2, with hard edges instead of the fade
+//   wide-tight-soft  v11: wide still with a shorter fade, larger text, kijkwijzer
+//                    icons right of the title, time/title/icons on one line
 const LAYOUT_PARAM = new URLSearchParams(location.search).get("layout");
-const LAYOUT = ["wide", "wide-sharp"].includes(LAYOUT_PARAM) ? "wide" : "poster";
-document.body.classList.add(`layout-${LAYOUT}`);
-if (LAYOUT_PARAM === "wide-sharp") document.body.classList.add("no-fade");
+const LAYOUT_CLASSES = {
+  "wide":            [],
+  "wide-sharp":      ["no-fade"],
+  "wide-tight-soft": ["v11"],
+};
+const LAYOUT = LAYOUT_PARAM in LAYOUT_CLASSES ? "wide" : "poster";
+const ICONS_INLINE = LAYOUT_PARAM === "wide-tight-soft";
+document.body.classList.add(`layout-${LAYOUT}`, ...(LAYOUT_CLASSES[LAYOUT_PARAM] || []));
 
 // "2026-10-13T17:30:00" -> "17:30"
 function hhmm(iso) {
@@ -47,6 +57,9 @@ function kijkwijzerIcons(codes) {
   ).join("");
 }
 
+// the most screenings the API sends, and the rows the list is divided into
+const MAX_ROWS = 8;
+
 let lastFilmsHtml = null;
 
 function renderFilms(films) {
@@ -58,14 +71,17 @@ function renderFilms(films) {
     const badge = ratio >= 1
     ? '<div class="badge-last uitverkocht">Uitverkocht</div>'
     : "";
+    const icons = `<div class="icons">${kijkwijzerIcons(f.kijkwijzer)}</div>`;
 
     return `
     <div class="film">
       ${poster(f)}
       <div class="times"><div class="start">${hhmm(f.start)}</div><div class="end">${hhmm(f.end)}</div></div>
-      <div class="icons">${kijkwijzerIcons(f.kijkwijzer)}</div>
+      ${ICONS_INLINE ? "" : icons}
       <div class="info">
-        <div class="title">${esc(f.title)}</div>
+        ${ICONS_INLINE
+          ? `<div class="title-line"><div class="title">${esc(f.title)}</div>${icons}</div>`
+          : `<div class="title">${esc(f.title)}</div>`}
         <div class="meta">
           ${isBoutique
             ? `<span class="pill">Zaal 6 - Boutique Cinema</span>`
@@ -76,7 +92,12 @@ function renderFilms(films) {
       ${badge}
     </div>`;
   }).join("");
-  const html = rows + `<div class="film film-spacer" aria-hidden="true"></div>`;
+  // a full list ends in a plain rule; a shorter one (the last films of the day)
+  // ends in a rule that says so
+  const end = (films || []).length < MAX_ROWS
+    ? `<div class="film-end"><span>Einde van de dag</span></div>`
+    : `<div class="film film-spacer" aria-hidden="true"></div>`;
+  const html = rows + end;
   // only touch the DOM when something changed, so posters don't flicker on refresh
   if (html !== lastFilmsHtml) {
     document.getElementById("films").innerHTML = html;

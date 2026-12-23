@@ -34,8 +34,9 @@ On the screen the poster sits in the 70×100 Dutch poster format at the height o
 Two layouts are available, chosen by the URL of the display, so either can be shown without a new release:
 
 * `/info` (v1): the poster in 70×100 format left of each screening.
-* `/info?layout=wide-sharp` (v3): as v2, with hard edges and a light shadow instead of the fade.
 * `/info?layout=wide` (v2): a very wide (4:1) image right of the screening info, fading in from the left. A wide crop of a portrait poster mostly shows a slice of its text, so this layout uses the film's first landscape still (`*_st_1`) from its page on the website, cached the same way in `posters/stills/`, with manual overrides in `posters/overrides/stills/`. Films without a still show the upper part of their poster (the key art).
+* `/info?layout=wide-sharp` (v3): as v2, with hard edges and a light shadow instead of the fade.
+* `/info?layout=wide-tight-soft` (v11): as v2, refined on the display: a shorter, eased fade (28% of the still, with no visible left edge), the times 5%, title 7%, zaal line 10% and kijkwijzer icons 9% larger, the icons right of the title instead of in their own column, the start time and title on a shared baseline with the icons centred on the capitals, the zaal line level with the end time, and Zaal 6 without the grey box. (v4–v10 were intermediate steps towards it and have been removed.)
 
 Both layouts use the same markup and data: CSS moves the image to the end of the row.
 

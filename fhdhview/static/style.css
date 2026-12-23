@@ -30,10 +30,21 @@ body {
   color: var(--ink);
   overflow: hidden;
 }
-.screen { display: grid; grid-template-columns: 1fr 30%; height: 100vh; }
+.screen {
+  display: grid; grid-template-columns: 1fr 30%; height: 100vh;
+  grid-template-rows: minmax(0, 1fr);   /* never taller than the screen, whatever the sidebar holds */
+}
 
 /* ---------- left: film list ---------- */
-.programme { padding: 28px 40px 40px 48px; display: flex; flex-direction: column; }
+.programme { padding: 28px 40px 40px 48px; display: flex; flex-direction: column; min-height: 0; }
+/* the list takes the height that is left, split into 8 equal rows (the API sends
+   at most 8) plus the closing rule, so the 8th row always ends exactly at the
+   bottom margin. Fewer films keep the same row height and end higher up. */
+#films {
+  flex: 1; min-height: 0; overflow: hidden;
+  display: grid;
+  grid-template-rows: repeat(8, minmax(0, 1fr)) auto;
+}
 .programme h1 {
   font-size: 152px; font-weight: 600; letter-spacing: 6px;
   text-transform: uppercase; line-height: 1;
@@ -50,6 +61,26 @@ body {
   border-top: 1px solid var(--rule);
 }
 .film-spacer { min-height: 0; padding: 0; }
+
+/* end of the day: the closing rule under the last film, with the words in a gap in
+   the middle; centred on the line itself, so it sits exactly where the plain rule
+   of a full list would */
+.film-end {
+  position: relative; z-index: 1;              /* above the last row, which it overlaps by half */
+  align-self: start;
+  height: 1px;                                 /* the rule's own pixel row */
+  display: flex; align-items: center; gap: 28px;
+  font-size: 15px; font-weight: 400; letter-spacing: 3px;
+  text-transform: uppercase; white-space: nowrap;
+  color: var(--muted);
+}
+.film-end::before,
+.film-end::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+.film-end:first-child { margin-top: 70px; }   /* no films left: clear of the heading */
+#films .film:not(.film-spacer) { min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+/* the image takes the height of its row (minus the padding) */
+#films .poster { height: 100%; width: auto; }
+.layout-wide #films .poster { width: var(--wide-w); aspect-ratio: auto; }
 
 /* poster: Dutch 70x100 poster format, the height of a row */
 .poster {
@@ -205,3 +236,55 @@ body {
   box-shadow: 0 1px 2px rgba(17, 19, 24, .18);
 }
 .no-fade .poster-empty { justify-content: center; padding-right: 0; }
+
+/* ---------- layout v11: wide still with a shorter fade, larger text, the kijkwijzer
+   icons right of the title and the time, title and icons on one line
+   (/info?layout=wide-tight-soft) ---------- */
+.v11 .film {
+  grid-template-columns: 90px 1fr var(--wide-w);
+  align-items: baseline;                             /* start time and title share a baseline */
+}
+.v11 .film > .poster,
+.v11 .film > .badge-last { align-self: start; }
+.v11 .poster {
+  /* fades in over 28% of the still along an eased (smoothstep) curve: it starts
+     from nothing so the still has no visible left edge, then rises quickly, so
+     it eats less of the image than v2's straight fade over 38% */
+  --fade: linear-gradient(90deg,
+    transparent 0,
+    rgba(0,0,0,0.028) 2.8%,
+    rgba(0,0,0,0.104) 5.6%,
+    rgba(0,0,0,0.216) 8.4%,
+    rgba(0,0,0,0.352) 11.2%,
+    rgba(0,0,0,0.500) 14.0%,
+    rgba(0,0,0,0.648) 16.8%,
+    rgba(0,0,0,0.784) 19.6%,
+    rgba(0,0,0,0.896) 22.4%,
+    rgba(0,0,0,0.972) 25.2%,
+    #000 28%);
+  -webkit-mask-image: var(--fade);
+          mask-image: var(--fade);
+}
+.v11 .times,
+.v11 .info { padding-top: 6px; }
+.v11 .times .start,
+.v11 .times .end { font-size: 26.25px; }             /* v1-v3 +5%  */
+.v11 .info .title { font-size: 26.75px; }            /* v1-v3 +7%  */
+.v11 .info .meta {
+  font-size: 16.5px;                                 /* v1-v3 +10% */
+  margin-top: 11px;                                  /* puts its bottom level with the end time's */
+}
+.v11 .title-line { display: flex; align-items: baseline; gap: 20px; min-width: 0; }
+.v11 .title-line .icons { padding-top: 0; flex-shrink: 0; }
+.v11 .icons .kijkwijzer {
+  width: 28.34px; height: 28.34px;                   /* v1-v3 +9% */
+  /* the icons' bottom edge sits on the title's baseline; move them down so their
+     centre meets the middle of the capitals (Figtree cap height is about .7em) */
+  transform: translateY(calc(28.34px / 2 - .35 * 26.75px));
+}
+/* Zaal 6 without the grey box, the same as "ZAAL 3" */
+.v11 .pill {
+  background: none; border-radius: 0; padding: 0;
+  font-weight: inherit; text-transform: inherit;
+}
+.v11 .film-end { font-size: 16.5px; }               /* the size of the zaal line */

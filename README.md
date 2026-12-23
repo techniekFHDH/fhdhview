@@ -8,15 +8,15 @@ Ingests a ScreenWriter XML file with theater screening schedule.
 
 Backend has an API with a main ticketing booth overview and theater hall specific endpoints.
 
-The endpoint serves the 10 upcoming screenings for the day. The frontend automatically refreshes to update its view with the current information.
+The endpoint serves the 8 upcoming screenings for the day. The frontend automatically refreshes to update its view with the current information.
 
 ## Endpoints
 
 * GET `/admin` - upload form protected with Basic Auth
 * POST `/admin/upload` - upload endpoint protected with Basic Auth
 * GET `/health` - Health check endpoint
-* GET `/info` - serves desk info endpoint (`/info?layout=wide` for the wide film still layout, `/info?layout=wide-sharp` for the same without the fade)
-* GET `/api/screenings` - serves JSON with upcoming 10 films for today
+* GET `/info` - serves desk info endpoint (`/info?layout=wide` for the wide film still layout, `/info?layout=wide-sharp` for the same without the fade, `/info?layout=wide-tight-soft` for the refined wide layout v11)
+* GET `/api/screenings` - serves JSON with the upcoming 8 films for today
 * GET `/api/screenings/prices` - serves JSON with pricing data
 * POST `/admin/posters/refresh` - look up missing posters now (`?force=true` re-fetches all), protected with Basic Auth
 * GET `/posters/<file>` - cached poster images
