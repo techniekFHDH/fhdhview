@@ -13,13 +13,23 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 ## Endpoints
 
 * GET `/admin` - upload form protected with Basic Auth
-* POST `/admin/upload` - upload endpoint protected with Basic Auth
+* POST `/admin/upload` - upload endpoint (ScreenWriter XML or a bundle) protected with Basic Auth
+* GET `/admin/status` - the current schedule and the films without an image, protected with Basic Auth
+* GET `/admin/bundle` - the current schedule and its images as one file, protected with Basic Auth
 * GET `/health` - Health check endpoint
-* GET `/info` - serves desk info endpoint (`/info?layout=wide` for the wide film still layout, `/info?layout=wide-sharp` for the same without the fade, `/info?layout=wide-tight-soft` for the refined wide layout v11)
+* GET `/info` - serves desk info endpoint in the final layout, v11 (earlier designs: `/info?layout=poster`, `?layout=wide` and `?layout=wide-sharp`)
 * GET `/api/screenings` - serves JSON with the upcoming 8 films for today
 * GET `/api/screenings/prices` - serves JSON with pricing data
 * POST `/admin/posters/refresh` - look up missing posters now (`?force=true` re-fetches all), protected with Basic Auth
 * GET `/posters/<file>` - cached poster images
+
+## Weekly update
+
+1. Upload the ScreenWriter XML to `/admin` on a local copy and check `/info`. The page lists the films without an image.
+2. Put images for those films in `posters/overrides/` or `posters/overrides/stills/` (see below) and click "Check images again".
+3. Click "Download file for the live server" and upload that `.zip` to `/admin` on the live server.
+
+The bundle holds the XML and all images, so the live server shows what was tested. It is checked completely before anything changes. Uploading just the XML to the live server works too; it then looks for the images itself.
 
 ## Posters
 
@@ -29,7 +39,7 @@ Every screening on the display shows its film poster. Posters are looked up auto
 2. the Filmhuis Den Haag website, matched on the ScreenWriter session id, then on title
 3. TMDB, only when `TMDB_API_KEY` is set (check TMDB's licence terms first)
 
-For the wide layout (`/info?layout=wide`) a landscape film still is fetched too, from the film's page on the website (manual overrides in `posters/overrides/stills/`). Films without a still show a crop of their poster.
+For the wide layouts, including the default, a landscape film still is fetched too, from the film's page on the website (manual overrides in `posters/overrides/stills/`). Films without a still show a crop of their poster.
 
 The film key is the title in lower case with accents and punctuation removed: `L'Étranger - EN subs` becomes `letranger`. Posters are scaled down and cached in `posters/`, so the display keeps working without internet. Films without a poster show a quiet placeholder. See [ADR-003](docs/adr/ADR-003-Film-Posters.md).
 

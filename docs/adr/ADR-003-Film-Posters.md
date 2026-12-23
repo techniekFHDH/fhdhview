@@ -31,14 +31,14 @@ On the screen the poster sits in the 70×100 Dutch poster format at the height o
 
 ### Layouts
 
-Two layouts are available, chosen by the URL of the display, so either can be shown without a new release:
+Several layouts are available, chosen by the URL of the display, so any of them can be shown without a new release:
 
-* `/info` (v1): the poster in 70×100 format left of each screening.
+* `/info?layout=poster` (v1): the poster in 70×100 format left of each screening.
 * `/info?layout=wide` (v2): a very wide (4:1) image right of the screening info, fading in from the left. A wide crop of a portrait poster mostly shows a slice of its text, so this layout uses the film's first landscape still (`*_st_1`) from its page on the website, cached the same way in `posters/stills/`, with manual overrides in `posters/overrides/stills/`. Films without a still show the upper part of their poster (the key art).
 * `/info?layout=wide-sharp` (v3): as v2, with hard edges and a light shadow instead of the fade.
-* `/info?layout=wide-tight-soft` (v11): as v2, refined on the display: a shorter, eased fade (28% of the still, with no visible left edge), the times 5%, title 7%, zaal line 10% and kijkwijzer icons 9% larger, the icons right of the title instead of in their own column, the start time and title on a shared baseline with the icons centred on the capitals, the zaal line level with the end time, and Zaal 6 without the grey box. (v4–v10 were intermediate steps towards it and have been removed.)
+* `/info` (v11, the final layout; also `?layout=wide-tight-soft`): as v2, refined on the display: a shorter, eased fade (28% of the still, with no visible left edge), the icons right of the title instead of in their own column and centred on its capitals, the top of the start time level with the title's capitals, the bottom of the end time level with the zaal line, half a row of empty space below a full list, and Zaal 6 without the grey box. (v4–v10 were intermediate steps towards it and have been removed.)
 
-Both layouts use the same markup and data: CSS moves the image to the end of the row.
+All layouts use the same markup and data: CSS moves the image to the end of the row.
 
 ## Consequences
 
@@ -50,3 +50,7 @@ Both layouts use the same markup and data: CSS moves the image to the end of the
 * Enable the Statamic REST API (or a small JSON feed) on the website for films and their poster assets, and use it instead of the HTML. This turns the website source into a stable contract.
 * Let staff upload or override a poster from the `/admin` page.
 * Show the poster on per-theatre-room displays, once those exist (see ADR-001).
+
+## Bundles
+
+The schedule is tested on a PC first. `GET /admin/bundle` there returns one `.zip` with the XML and every image; uploading it to the live server installs exactly what was tested, without depending on the website at that moment. The bundle is checked completely before anything changes, and a forced refresh does not replace its images.

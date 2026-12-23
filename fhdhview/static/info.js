@@ -4,12 +4,13 @@ const POLL_S = Number(new URLSearchParams(location.search).get("poll"));
 const POLL_MS = POLL_S >= 1 ? POLL_S * 1000 : 5 * 60 * 1000;
 
 // layouts, chosen with ?layout=:
-//   (none)       v1: 70x100 poster left of the info
+//   (none)       the final layout, v11
+//   poster       v1: 70x100 poster left of the info
 //   wide         v2: very wide film still right of the info, fading in from the left
 //   wide-sharp   v3: as v2, with hard edges instead of the fade
 //   wide-tight-soft  v11: wide still with a shorter fade, larger text, kijkwijzer
 //                    icons right of the title, time/title/icons on one line
-const LAYOUT_PARAM = new URLSearchParams(location.search).get("layout");
+const LAYOUT_PARAM = new URLSearchParams(location.search).get("layout") || "wide-tight-soft";
 const LAYOUT_CLASSES = {
   "wide":            [],
   "wide-sharp":      ["no-fade"],
