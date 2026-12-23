@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlalchemy.orm import load_only
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -15,7 +17,7 @@ from fhdhview.api.deps import check_auth, get_session
 from fhdhview.api.screenings import read_with_images
 from fhdhview.core.config import settings
 from fhdhview.models.screening import RemovedScreening, Screening
-from fhdhview.models.upload import LastUpload, NextUpload
+from fhdhview.models.upload import LastUpload, NextUpload, StoredUpload
 from fhdhview.schemas.screening import ScreeningPreview
 from fhdhview.services.bundle import (
     write_bundle,
@@ -32,6 +34,7 @@ from fhdhview.services.posters.resolver import (
 from fhdhview.services.schedule import (
     Schedule,
     UploadError,
+    cancel_waiting,
     keep_for_later,
     put_live,
     read_schedule,
@@ -96,10 +99,41 @@ async def upload_next(file: UploadFile = File(...), session: AsyncSession = Depe
 
 @router.delete("/next")
 async def cancel_next(session: AsyncSession = Depends(get_session)):
-    row = await session.get(NextUpload, 1)
-    if row:
-        await session.delete(row)
-        await session.commit()
+    await cancel_waiting(session)
+    return {"ok": True}
+
+
+@router.get("/uploads")
+async def list_uploads(session: AsyncSession = Depends(get_session)):
+    """Every uploaded file that has not been deleted, newest week first."""
+    fields = ("id", "filename", "size", "uploaded_at", "first_day", "last_day", "films", "live", "waiting")
+    query = select(StoredUpload).options(load_only(*(getattr(StoredUpload, f) for f in fields)))   # not the contents
+    rows = (await session.exec(query)).all()
+    rows = sorted(rows, key=lambda r: (r.first_day or date.min, r.uploaded_at), reverse=True)
+    return [{f: getattr(r, f) for f in fields} for r in rows]
+
+
+async def _stored(session: AsyncSession, upload_id: str) -> StoredUpload:
+    row = await session.get(StoredUpload, upload_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This file has already been deleted")
+    return row
+
+
+@router.get("/uploads/{upload_id}")
+async def download_upload(upload_id: str, session: AsyncSession = Depends(get_session)):
+    row = await _stored(session, upload_id)
+    return Response(row.contents, media_type="application/octet-stream", headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(row.filename)}"})
+
+
+@router.delete("/uploads/{upload_id}")
+async def delete_upload(upload_id: str, session: AsyncSession = Depends(get_session)):
+    row = await _stored(session, upload_id)
+    if row.live or row.waiting:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This file is in use")
+    await session.delete(row)
+    await session.commit()
     return {"ok": True}
 
 

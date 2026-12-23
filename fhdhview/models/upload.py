@@ -24,3 +24,18 @@ class NextUpload(SQLModel, table=True):
     first_day: date
     last_day: date
     films: int
+
+
+class StoredUpload(SQLModel, table=True):
+    """Every uploaded file, listed on /admin until somebody deletes it."""
+
+    id: str = Field(primary_key=True)     # hash of the contents, so the same file is listed once
+    filename: str
+    contents: bytes
+    size: int
+    uploaded_at: datetime
+    first_day: date | None
+    last_day: date | None
+    films: int
+    live: bool = False                    # on the display now
+    waiting: bool = False                 # waiting for next week

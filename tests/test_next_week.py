@@ -70,3 +70,46 @@ def test_next_week_waits_for_its_first_day(
     assert status()["filename"] == "next.zip" and status()["next"] is None
     assert status()["first_day"] == tomorrow.isoformat()
     assert not activate()
+
+
+def test_uploaded_files_are_listed_and_deleted(
+        client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "poster_dir", str(tmp_path))
+    now = schedule.today()
+
+    def post(path: str, name: str, days: int):
+        data = week(now + timedelta(days=days))
+        assert client.post(path, auth=AUTH, files={"file": (name, data)}).status_code == 200
+
+    def files():
+        return {f["filename"]: f for f in client.get("/admin/uploads", auth=AUTH).json()}
+
+    def delete(name: str) -> int:
+        return client.delete(f"/admin/uploads/{files()[name]['id']}", auth=AUTH).status_code
+
+    assert client.get("/admin/uploads").status_code == 401
+    post("/admin/upload", "old.xml", -7)
+    post("/admin/upload", "now.xml", 0)
+    post("/admin/upload", "now.xml", 0)                      # the same file is listed once
+    post("/admin/next", "next.xml", 1)
+    assert list(files()) == ["next.xml", "now.xml", "old.xml"]
+    assert "contents" not in files()["now.xml"]
+    assert [(f["live"], f["waiting"]) for f in files().values()] == [(False, True), (True, False), (False, False)]
+
+    old = files()["old.xml"]["id"]
+    assert client.get(f"/admin/uploads/{old}", auth=AUTH).content == week(now - timedelta(days=7))
+    assert client.get(f"/admin/uploads/{old}").status_code == 401
+    assert client.delete(f"/admin/uploads/{old}").status_code == 401
+    assert delete("now.xml") == 409 and delete("next.xml") == 409
+    assert delete("old.xml") == 200 and list(files()) == ["next.xml", "now.xml"]
+    assert client.delete(f"/admin/uploads/{old}", auth=AUTH).status_code == 404
+
+    monkeypatch.setattr(schedule, "today", lambda: now + timedelta(days=1))
+    assert activate()
+    assert [(f["live"], f["waiting"]) for f in files().values()] == [(True, False), (False, False)]
+    assert delete("now.xml") == 200                          # last week's can go now
+
+    monkeypatch.setattr(schedule, "today", lambda: now)
+    post("/admin/next", "later.xml", 2)
+    client.delete("/admin/next", auth=AUTH)
+    assert not files()["later.xml"]["waiting"] and delete("later.xml") == 200

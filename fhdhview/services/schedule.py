@@ -7,16 +7,18 @@ The waiting schedule replaces the other at the start of its first day.
 """
 
 import asyncio
+import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from sqlmodel import update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.core.config import settings
 from fhdhview.core.database import async_session
-from fhdhview.models.upload import LastUpload, NextUpload
+from fhdhview.models.upload import LastUpload, NextUpload, StoredUpload
 from fhdhview.services.bundle import (
     MAX_BUNDLE_BYTES,
     MAX_XML_BYTES,
@@ -76,6 +78,24 @@ def read_schedule(name: str, contents: bytes) -> Schedule:
         raise UploadError(str(e)) from e
 
 
+async def release(session: AsyncSession, use: str) -> None:
+    """No file is "live" or "waiting" any more."""
+    await session.exec(update(StoredUpload).values({use: False}))
+
+
+async def store(session: AsyncSession, schedule: Schedule, use: str) -> None:
+    """List the file on /admin as the one in ``use``: "live" or "waiting"."""
+    await release(session, use)
+    key = hashlib.sha256(schedule.contents).hexdigest()[:32]
+    old = await session.get(StoredUpload, key)
+    days = schedule.days
+    await session.merge(StoredUpload(
+        id=key, filename=schedule.filename, contents=schedule.contents, size=len(schedule.contents),
+        uploaded_at=old.uploaded_at if old else utcnow(),
+        first_day=days[0] if days else None, last_day=days[-1] if days else None, films=schedule.films,
+        live=use == "live" or bool(old and old.live), waiting=use == "waiting" or bool(old and old.waiting)))
+
+
 async def put_live(session: AsyncSession, schedule: Schedule) -> int:
     """Replace the schedule on the display; returns the number of images installed."""
     # images before the schedule, so the display never shows a film without its image
@@ -85,6 +105,7 @@ async def put_live(session: AsyncSession, schedule: Schedule) -> int:
         installed = await install_images(session, titles, schedule.bundle.images, schedule.bundle.crops)
     await session.merge(LastUpload(
         id=1, filename=schedule.filename, xml=schedule.bundle.xml, uploaded_at=utcnow()))
+    await store(session, schedule, "live")
     await import_sessions(schedule.data, session=session)
     trigger_refresh(retry=True)
     return installed
@@ -101,8 +122,17 @@ async def keep_for_later(session: AsyncSession, schedule: Schedule) -> NextUploa
     row = await session.merge(NextUpload(
         id=1, filename=schedule.filename, contents=schedule.contents,
         first_day=days[0], last_day=days[-1], films=schedule.films))
+    await store(session, schedule, "waiting")
     await session.commit()
     return row
+
+
+async def cancel_waiting(session: AsyncSession) -> None:
+    row = await session.get(NextUpload, 1)
+    if row:
+        await session.delete(row)
+    await release(session, "waiting")
+    await session.commit()
 
 
 async def activate_next(session: AsyncSession) -> bool:
@@ -112,8 +142,7 @@ async def activate_next(session: AsyncSession) -> bool:
         return False
     schedule = await asyncio.to_thread(read_schedule, row.filename, row.contents)
     await put_live(session, schedule)
-    await session.delete(row)
-    await session.commit()
+    await cancel_waiting(session)
     log.info("The schedule %s is now on the display", schedule.filename)
     return True
 

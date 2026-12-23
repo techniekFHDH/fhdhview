@@ -42,6 +42,13 @@
             </form>
         </section>
 
+        <section class="card" id="uploads" hidden>
+            <h2>Uploaded files</h2>
+            <p id="uploads-summary"></p>
+            <ul class="files" id="files"></ul>
+            <p class="message" id="files-message"></p>
+        </section>
+
         <section id="update" class="card" hidden>
             <h2>Software</h2>
             <p id="version"></p>
@@ -73,8 +80,51 @@
             return res.status === 413 ? "The server refuses files this large (413)." : `Failed (error ${res.status}).`;
         }
 
+        const megabytes = (bytes) => `${Math.max(bytes / 1e6, .1).toFixed(1)} MB`;
+
+        function element(name, text, className) {
+            const el = document.createElement(name);
+            el.textContent = text;
+            if (className) el.className = className;
+            return el;
+        }
+
+        async function showFiles() {
+            const res = await fetch(url("/admin/uploads"), { cache: "no-store" });
+            if (!res.ok) return;
+            const files = await res.json();
+            $("uploads").hidden = !files.length;
+            $("uploads-summary").textContent = `${files.length} ${files.length === 1 ? "file" : "files"}, ` +
+                `${megabytes(files.reduce((sum, f) => sum + f.size, 0))} in total. Deleting old weeks doesn't change the screen.`;
+            $("files").replaceChildren(...files.map((f) => {
+                const li = document.createElement("li");
+                const text = document.createElement("div");
+                const uploaded = new Date(f.uploaded_at + "Z").toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+                text.append(element("b", f.first_day ? period(f) : f.filename),
+                    element("small", `${f.filename} · ${f.films} films · ${megabytes(f.size)} · uploaded ${uploaded}`));
+                li.append(text);
+                if (f.live) li.append(element("span", "On the screen now", "tag live"));
+                if (f.waiting) li.append(element("span", "Waiting", "tag waiting"));
+                const save = element("a", "Download", "button");
+                save.href = `/admin/uploads/${f.id}`;
+                li.append(save);
+                if (!f.live && !f.waiting) {
+                    const remove = element("button", "Delete", "delete");
+                    remove.onclick = async () => {
+                        if (!confirm(`Delete ${f.filename} (${f.first_day ? period(f) : "no screenings"})? This can't be undone.`)) return;
+                        const res = await fetch(url(`/admin/uploads/${f.id}`), { method: "DELETE" });
+                        $("files-message").textContent = res.ok ? "" : await errorText(res);
+                        showFiles();
+                    };
+                    li.append(remove);
+                }
+                return li;
+            }));
+        }
+
         async function showStatus() {
             clearTimeout(timer);
+            showFiles().catch(() => {});
             try {
                 const res = await fetch(url("/admin/status"), { cache: "no-store" });
                 if (!res.ok) return;
