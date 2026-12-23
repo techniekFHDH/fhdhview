@@ -37,8 +37,10 @@ function esc(s) {
 function poster(f) {
   const src = LAYOUT === "wide" ? (f.still || f.poster) : f.poster;
   const fromPoster = LAYOUT === "wide" && !f.still && f.poster;
+  // the part of the picture to show, when it was placed on the faces or by hand
+  const crop = LAYOUT === "wide" && f.crop != null ? `style="object-position: 50% ${Number(f.crop)}%" ` : "";
   const img = src
-    ? `<img src="${esc(src)}" alt="" decoding="async" `
+    ? `<img src="${esc(src)}" alt="" decoding="async" ${crop}`
       + `onerror="this.parentNode.classList.add('logo-card'); this.remove()">`
     : "";
   return `<div class="poster${fromPoster ? " from-poster" : ""}${src ? "" : " logo-card"}">${img}</div>`;

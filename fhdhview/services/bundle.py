@@ -8,11 +8,13 @@ Made on the PC where the schedule was checked, uploaded to the live server::
     schedule.xml
     posters/<film-key>.jpg
     stills/<film-key>.jpg
+    crops.json              which part of each picture the wide layout shows
 
 A bundle is checked completely before anything on the server changes.
 """
 
 import io
+import json
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -21,6 +23,7 @@ from pathlib import Path
 from PIL import Image
 
 XML_NAME = "schedule.xml"
+CROPS_NAME = "crops.json"
 FOLDERS = {"poster": "posters", "still": "stills"}
 MAX_XML_BYTES = 10 * 1024 * 1024
 MAX_BUNDLE_BYTES = 100 * 1024 * 1024
@@ -38,12 +41,14 @@ class BundleError(ValueError):
 class Bundle:
     xml: bytes
     images: dict[str, dict[str, bytes]] = field(default_factory=dict)  # kind -> film key -> JPEG
+    crops: dict[str, int] = field(default_factory=dict)                # film key -> 0..100
 
 
-def write_bundle(xml: bytes, files: dict[str, dict[str, Path]]) -> bytes:
+def write_bundle(xml: bytes, files: dict[str, dict[str, Path]], crops: dict[str, int]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(XML_NAME, xml)
+        z.writestr(CROPS_NAME, json.dumps(crops))
         for kind, by_key in files.items():
             for key, path in by_key.items():
                 z.write(path, f"{FOLDERS[kind]}/{key}.jpg", zipfile.ZIP_STORED)
@@ -62,6 +67,14 @@ def _check_jpeg(name: str, data: bytes) -> None:
         raise BundleError(f"Damaged image in bundle: {name}") from e
 
 
+def _read_crops(data: bytes) -> dict[str, int]:
+    crops = json.loads(data)
+    if not isinstance(crops, dict) or not all(
+            type(p) is int and 0 <= p <= 100 for p in crops.values()):
+        raise BundleError(f"Damaged {CROPS_NAME} in bundle")
+    return crops
+
+
 def read_bundle(data: bytes) -> Bundle:
     """Blocking: read and check a bundle; raises BundleError."""
     kinds = {folder: kind for kind, folder in FOLDERS.items()}
@@ -77,6 +90,10 @@ def read_bundle(data: bytes) -> Bundle:
                     if info.file_size > MAX_XML_BYTES:
                         raise BundleError("Schedule in bundle too large")
                     bundle.xml = z.read(info)
+                elif info.filename == CROPS_NAME:
+                    if info.file_size > MAX_IMAGE_BYTES:
+                        raise BundleError(f"{CROPS_NAME} in bundle too large")
+                    bundle.crops = _read_crops(z.read(info))
                 elif match:
                     if info.file_size > MAX_IMAGE_BYTES:
                         raise BundleError(f"Image too large in bundle: {info.filename}")

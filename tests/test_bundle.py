@@ -66,10 +66,17 @@ def test_round_trip(client: TestClient, folder: Path, tmp_path: Path, monkeypatc
     after = client.get("/admin/status", auth=AUTH).json()
     assert len(after["missing"]) == before["films"] - 1
 
+    title = client.get("/admin/schedule", auth=AUTH).json()[0]["title"]
+    for _ in range(2):
+        assert client.post("/admin/crop", auth=AUTH, json={"title": title}).status_code == 200
+    crop = client.get("/admin/schedule", auth=AUTH).json()[0]["crop"]
+    assert crop is not None
+
     made = client.get("/admin/bundle", auth=AUTH)
     assert made.status_code == 200
     bundle = read_bundle(made.content)
     assert bundle.xml == XML and set(bundle.images["poster"]) == {KEY}
+    assert bundle.crops == {KEY: crop}
 
     # the server: another, empty image folder
     monkeypatch.setattr(settings, "poster_dir", str(tmp_path / "server"))
@@ -77,8 +84,9 @@ def test_round_trip(client: TestClient, folder: Path, tmp_path: Path, monkeypatc
     assert response.status_code == 200 and response.json()["images"] == 1
     assert (tmp_path / "server" / f"{KEY}.jpg").read_bytes() == bundle.images["poster"][KEY]
 
-    # a forced refresh keeps the image from the bundle
+    # a forced refresh keeps the image and its crop from the bundle
     client.post("/admin/posters/refresh?force=true", auth=AUTH)
+    assert client.get("/admin/schedule", auth=AUTH).json()[0]["crop"] == crop
     assert (tmp_path / "server" / f"{KEY}.jpg").read_bytes() == bundle.images["poster"][KEY]
 
 
@@ -87,6 +95,7 @@ def test_round_trip(client: TestClient, folder: Path, tmp_path: Path, monkeypatc
     make_zip({"posters/a.jpg": jpeg()}),                              # no schedule
     make_zip({"schedule.xml": XML, "posters/../../x.jpg": jpeg()}),   # outside the folder
     make_zip({"schedule.xml": XML, "posters/a.jpg": b"no image"}),
+    make_zip({"schedule.xml": XML, "crops.json": b'{"a": 101}'}),
     make_zip({"schedule.xml": XML, "posters/a.jpg": jpeg()})[:-40],   # cut off
 ])
 def test_bad_bundle_is_refused(data):

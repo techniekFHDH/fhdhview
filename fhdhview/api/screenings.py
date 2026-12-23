@@ -13,14 +13,19 @@ from fhdhview.api.deps import get_session
 from fhdhview.core.config import PriceTable, settings
 from fhdhview.models.screening import Screening
 from fhdhview.schemas.screening import ScreeningRead
-from fhdhview.services.posters.resolver import image_urls
+from fhdhview.services.posters.keys import film_key
+from fhdhview.services.posters.resolver import crop_positions, image_urls
 
 router = APIRouter(prefix="/screenings", tags=["Screenings"])
 
 
 async def read_with_images(session: AsyncSession, screenings: Sequence[Screening]) -> list[ScreeningRead]:
     urls = await image_urls(session, [s.title for s in screenings])
-    return [ScreeningRead.model_validate(s).model_copy(update=urls[s.title]) for s in screenings]
+    crops = await crop_positions(session, list({film_key(s.title) for s in screenings}))
+    return [
+        ScreeningRead.model_validate(s).model_copy(update={**urls[s.title], "crop": crops.get(film_key(s.title))})
+        for s in screenings
+    ]
 
 
 @router.get(

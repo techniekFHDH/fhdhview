@@ -53,6 +53,7 @@ class WebsiteFilm:
     card_url: str | None = None
     still_path: str | None = None
     still_url: str | None = None
+    stills: dict[str, str] = field(default_factory=dict)   # every still: path -> url, in page order
     preview_path: str | None = None    # og:image not named as a poster (often a still)
     preview_url: str | None = None
     screening_ids: set[int] = field(default_factory=set)
@@ -136,18 +137,17 @@ def parse_film_page(page: str, slug: str, base_url: str = "") -> WebsiteFilm | N
         elif path:
             film.preview_path, film.preview_url = path, html.unescape(og.group(1))
 
-    best = 0
+    widths: dict[str, int] = {}
     for token, query in _ASSET.findall(page):
         path = decode_asset(token)
-        if not is_still_asset(path):
+        if path is None or not is_still_asset(path):
             continue
-        if film.still_path is None:
-            film.still_path = path
-        if path == film.still_path:
-            query = html.unescape(query)
-            if _largest_width(query) > best:
-                best = _largest_width(query)
-                film.still_url = f"{base_url.rstrip('/')}/img/asset/{token}?{query}"
+        query = html.unescape(query)
+        if path not in widths or _largest_width(query) > widths[path]:
+            widths[path] = _largest_width(query)
+            film.stills[path] = f"{base_url.rstrip('/')}/img/asset/{token}?{query}"
+    if film.stills:
+        film.still_path, film.still_url = next(iter(film.stills.items()))
 
     return film if film.asset_path or film.still_path or film.preview_path else None
 

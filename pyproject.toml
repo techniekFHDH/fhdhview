@@ -30,6 +30,13 @@ dev = [
     "lxml-stubs (>=0.5.1,<0.6.0)",
     "pytest-cov (>=7.1.0,<8.0.0)",
 ]
+# only on the PC that prepares the schedule: poetry install --with app
+app = [
+    "opencv-python-headless (>=5.1.0,<6.0.0)",
+]
+
+[tool.poetry.group.app]
+optional = true
 
 
 [build-system]

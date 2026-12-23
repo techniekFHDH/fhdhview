@@ -16,7 +16,7 @@ from fhdhview.core.config import settings
 from fhdhview.models.enums import Screen
 from fhdhview.models.poster import FilmPoster, FilmStill
 from fhdhview.models.screening import Screening
-from fhdhview.services.posters import images, resolver, website
+from fhdhview.services.posters import crop, images, resolver, website
 from fhdhview.services.posters.keys import film_key, keys_match, title_variants
 
 BASE = "https://example.test"
@@ -430,6 +430,68 @@ async def test_film_page_is_found_without_series_label(db_session: AsyncSession,
     db_session.add(screening(1, "EDUCATIE: Midnight In Paris"))
     await db_session.commit()
     assert (await resolver.refresh_posters(db_session))["found"] == 1
+
+
+# ---------------------------------------------------------------- crops and other pictures
+
+def test_crop_follows_the_faces():
+    assert crop.best_position([], 720, 480) is None
+    high = crop.best_position([(300, 20, 80, 100, .9)], 720, 480)
+    low = crop.best_position([(300, 370, 80, 100, .9)], 720, 480)
+    assert high is not None and low is not None and high <= 10 and low >= 85
+    assert crop.best_position([(300, 20, 80, 100, .9)], 2000, 400) is None   # already a strip
+
+
+def test_next_crop_goes_around():
+    seen, position = [], None
+    for _ in range(12):
+        position = crop.next_position(position, 45)
+        seen.append(position)
+    assert seen[0] == 45 and set(seen) == {0, 20, 45, 60, 80, 100} and seen[:6] == seen[6:]
+
+
+def test_picture_without_faces_keeps_the_default(tmp_path):
+    path = tmp_path / "x.jpg"
+    path.write_bytes(image_bytes(720, 480))
+    assert crop.auto_position(path, "still") == (45 if crop.available() else None)
+
+
+@pytest.mark.asyncio
+async def test_change_crop_and_picture(db_session: AsyncSession, client, posters, monkeypatch):
+    _, downloads = posters
+    stills = {f"assets/fjord_st_{i}.jpg": f"{BASE}/img/{i}" for i in (1, 2, 3)}
+    monkeypatch.setattr(resolver, "_options", {})
+    monkeypatch.setattr(website, "fetch_film_page", lambda base, slug: website.WebsiteFilm(
+        slug=slug, title="Fjord", still_path="assets/fjord_st_1.jpg", still_url=f"{BASE}/img/1", stills=stills)
+        if slug == "fjord" else None)
+    db_session.add(screening(500, "Fjord", minutes=1))
+    await db_session.commit()
+    await resolver.refresh_posters(db_session)
+    auth = ("username", settings.api_password or "")
+
+    def post(path, title="Fjord"):
+        return client.post(path, auth=auth, json={"title": title})
+
+    def shown():
+        return client.get("/admin/schedule", auth=auth).json()[0]
+
+    first = shown()
+    crops = set()
+    for _ in range(6):
+        assert post("/admin/crop").status_code == 200
+        crops.add(shown()["crop"])
+    assert len(crops) == 6 and shown()["still"] == first["still"]
+
+    assert post("/admin/picture").json() == {"number": 2, "count": 4}   # 3 stills and the poster
+    assert "fjord_st_2" in downloads[-1] and shown()["still"] != first["still"]
+    await resolver.refresh_posters(db_session, force=True)              # a choice is kept
+    row = (await db_session.exec(select(FilmStill))).one()
+    await db_session.refresh(row)
+    assert row.source == "chosen" and row.source_url is not None and "fjord_st_2" in row.source_url
+    assert [post("/admin/picture").json()["number"] for _ in range(3)] == [3, 4, 1]
+
+    assert post("/admin/picture", "Nope").status_code == 404
+    assert client.post("/admin/crop", json={"title": "Fjord"}).status_code == 401
 
 
 def test_frontend_is_revalidated(client):

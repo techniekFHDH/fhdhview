@@ -24,3 +24,4 @@ class ScreeningRead(SQLModel):
     tags: list[str] = []
     poster: str | None = None
     still: str | None = None
+    crop: int | None = None      # 0 = top of the picture, 100 = bottom

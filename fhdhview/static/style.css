@@ -305,3 +305,17 @@ body {
 .preview #films .film-spacer { height: 100px; }
 .preview #days a { color: inherit; text-decoration: none; }
 .preview #days a:hover { text-decoration: underline; }
+.preview .tools {
+  position: absolute; right: calc(var(--wide-w) + 16px); bottom: 12px;   /* below the title, which can be long */
+  display: flex; gap: 6px;
+}
+.preview .tools button {
+  font: 500 14px "Figtree", sans-serif; color: var(--ink); background: #fff;
+  border: 1px solid var(--rule); border-radius: 4px; padding: 5px 8px; cursor: pointer;
+}
+.preview .tools button:hover { background: var(--ink); color: #fff; }
+.preview .tools button:disabled { opacity: .45; cursor: default; background: #fff; color: var(--ink); }
+.preview .tools span {
+  position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; font-size: 14px; color: var(--muted);
+}

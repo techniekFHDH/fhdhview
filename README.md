@@ -17,6 +17,7 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 * GET `/admin/status` - the current schedule and the films without an image, protected with Basic Auth
 * GET `/admin/preview` - all days of the schedule as they look on the display, protected with Basic Auth
 * GET `/admin/schedule` - the whole schedule as JSON, protected with Basic Auth
+* POST `/admin/crop`, `/admin/picture` - another crop or picture for a film (`{"title": ...}`), protected with Basic Auth
 * GET `/admin/bundle` - the current schedule and its images as one file, protected with Basic Auth
 * GET `/health` - Health check endpoint
 * GET `/info` - serves desk info endpoint in the final layout, v11 (earlier designs: `/info?layout=poster`, `?layout=wide` and `?layout=wide-sharp`)
@@ -48,6 +49,8 @@ Every screening on the display shows its film poster. Posters are looked up auto
 3. TMDB, only when `TMDB_API_KEY` is set (check TMDB's licence terms first)
 
 For the wide layouts, including the default, a landscape film still is fetched too, from the film's page on the website (manual overrides in `posters/overrides/stills/`). Films without a still show a crop of their poster.
+
+In the wide layouts only a band of each picture is visible. On the PC that prepares the schedule it is placed on the faces in the picture (`poetry install --with app` adds OpenCV for this); "Other crop" and "Other picture" in `/admin/preview` change it by hand. The bundle carries these choices, so the live server doesn't need OpenCV.
 
 The film key is the title in lower case with accents and punctuation removed: `L'Étranger - EN subs` becomes `letranger`. Posters are scaled down and cached in `posters/`, so the display keeps working without internet. Films without any image show a card with the Filmhuis logo. See [ADR-003](docs/adr/ADR-003-Film-Posters.md).
 

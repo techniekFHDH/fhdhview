@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -27,8 +27,11 @@ from fhdhview.services.bundle import (
 )
 from fhdhview.services.posters.resolver import (
     cached_files,
+    crop_positions,
     install_images,
     is_refreshing,
+    other_crop,
+    other_picture,
     refresh_posters,
     schedule_films,
     trigger_refresh,
@@ -85,7 +88,7 @@ async def upload_file(
     installed = 0
     if is_bundle:
         titles = [clean_title(s.title) for s in aampos.sessions.root]
-        installed = await install_images(session, titles, bundle.images)
+        installed = await install_images(session, titles, bundle.images, bundle.crops)
     await session.merge(LastUpload(id=1, filename=name, xml=bundle.xml, uploaded_at=utcnow()))
     await import_sessions(aampos, session=session)
     trigger_refresh(retry=True)
@@ -120,6 +123,28 @@ async def whole_schedule(session: AsyncSession = Depends(get_session)) -> list[S
     return await read_with_images(session, (await session.exec(query)).all())
 
 
+@router.post("/crop")
+async def change_crop(title: str = Body(embed=True), session: AsyncSession = Depends(get_session)):
+    """Show another part of a film's picture."""
+    try:
+        await other_crop(session, title)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    return {"ok": True}
+
+
+@router.post("/picture")
+async def change_picture(title: str = Body(embed=True), session: AsyncSession = Depends(get_session)):
+    """Use the next picture of a film from the website."""
+    try:
+        number, count = await other_picture(session, title)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except OSError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach the website") from e
+    return {"number": number, "count": count}
+
+
 @router.get("/bundle")
 async def download_bundle(session: AsyncSession = Depends(get_session)):
     """The current schedule and its images as one file, for the live server."""
@@ -128,7 +153,9 @@ async def download_bundle(session: AsyncSession = Depends(get_session)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Upload a schedule first")
     if is_refreshing():
         raise HTTPException(status.HTTP_409_CONFLICT, "Still looking for images, try again in a minute")
-    data = await asyncio.to_thread(write_bundle, last.xml, await cached_files(session))
+    files = await cached_files(session)
+    crops = await crop_positions(session, sorted({key for by_key in files.values() for key in by_key}))
+    data = await asyncio.to_thread(write_bundle, last.xml, files, crops)
     name = f"filmhuis-{datetime.now(ZoneInfo(settings.timezone)):%Y-%m-%d-%H%M}.zip"
     return Response(data, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

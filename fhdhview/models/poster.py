@@ -27,3 +27,11 @@ class FilmPoster(FilmImage, table=True):
 
 class FilmStill(FilmImage, table=True):
     """Landscape film still, for the wide layout."""
+
+
+class FilmCrop(SQLModel, table=True):
+    """Which part of a film's picture the wide layout shows (see services.posters.crop)."""
+
+    key: str = Field(primary_key=True)
+    position: int          # 0 = top, 100 = bottom
+    image: str             # fingerprint of the picture it was made for
