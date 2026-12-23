@@ -419,6 +419,19 @@ async def test_retry_repeats_a_recent_failure(db_session: AsyncSession, posters)
     assert (await resolver.refresh_posters(db_session, retry=True))["checked"] == 1
 
 
+@pytest.mark.asyncio
+async def test_film_page_is_found_without_series_label(db_session: AsyncSession, posters, monkeypatch):
+    def page(base, slug):
+        if slug == "midnight-in-paris":
+            return website.WebsiteFilm(slug=slug, title="Midnight in Paris", asset_path="assets/m_ps_1.jpg")
+        return None
+
+    monkeypatch.setattr(website, "fetch_film_page", page)
+    db_session.add(screening(1, "EDUCATIE: Midnight In Paris"))
+    await db_session.commit()
+    assert (await resolver.refresh_posters(db_session))["found"] == 1
+
+
 def test_frontend_is_revalidated(client):
     assert client.get("/static/info.js").headers["cache-control"] == "no-cache"
     assert client.get("/info").headers["cache-control"] == "no-cache"

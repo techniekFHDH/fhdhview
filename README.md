@@ -45,7 +45,7 @@ Every screening on the display shows its film poster. Posters are looked up auto
 
 For the wide layouts, including the default, a landscape film still is fetched too, from the film's page on the website (manual overrides in `posters/overrides/stills/`). Films without a still show a crop of their poster.
 
-The film key is the title in lower case with accents and punctuation removed: `L'Étranger - EN subs` becomes `letranger`. Posters are scaled down and cached in `posters/`, so the display keeps working without internet. Films without a poster show a quiet placeholder. See [ADR-003](docs/adr/ADR-003-Film-Posters.md).
+The film key is the title in lower case with accents and punctuation removed: `L'Étranger - EN subs` becomes `letranger`. Posters are scaled down and cached in `posters/`, so the display keeps working without internet. Films without any image show a card with the Filmhuis logo. See [ADR-003](docs/adr/ADR-003-Film-Posters.md).
 
 Settings (environment variables or `.env`): `POSTERS_ENABLED`, `POSTER_DIR`, `POSTER_HEIGHT`, `STILLS_ENABLED`, `STILL_HEIGHT`, `POSTER_REFRESH_MINUTES`, `POSTER_RETRY_HOURS`, `POSTER_WEBSITE_URL`, `POSTER_ASSET_BASE_URL`, `TMDB_API_KEY`.
 

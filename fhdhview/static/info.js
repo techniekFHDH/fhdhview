@@ -31,24 +31,17 @@ function esc(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-// first letter of the title, skipping articles: "The Plague" -> "P"
-function initial(title) {
-  const words = String(title || "").replace(/^(the|a|an|de|het|een|la|le|les|el|l')\s*/i, "");
-  const m = words.match(/[\p{L}\p{N}]/u);
-  return m ? m[0].toUpperCase() : "";
-}
-
-// image over a quiet typographic placeholder; if the image is missing or
-// fails to load, the placeholder is what remains. The wide layout prefers a
-// landscape still and falls back to (a crop of) the poster.
+// The wide layout prefers a landscape still and falls back to (a crop of) the
+// poster. Without an image, or when it fails to load, the film gets a card with
+// the Filmhuis logo, so no row ever looks unfinished.
 function poster(f) {
   const src = LAYOUT === "wide" ? (f.still || f.poster) : f.poster;
   const fromPoster = LAYOUT === "wide" && !f.still && f.poster;
   const img = src
-    ? `<img src="${esc(src)}" alt="" decoding="async" onerror="this.remove()">`
+    ? `<img src="${esc(src)}" alt="" decoding="async" `
+      + `onerror="this.parentNode.classList.add('logo-card'); this.remove()">`
     : "";
-  return `<div class="poster${fromPoster ? " from-poster" : ""}">`
-    + `<span class="poster-empty" aria-hidden="true">${esc(initial(f.title))}</span>${img}</div>`;
+  return `<div class="poster${fromPoster ? " from-poster" : ""}${src ? "" : " logo-card"}">${img}</div>`;
 }
 
 // map kijkwijzer codes to /static/<name>.png

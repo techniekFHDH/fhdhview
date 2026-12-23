@@ -130,8 +130,12 @@ class Lookup:
 
     def slugs(self, film: Film, card: tuple[website.WebsiteFilm, str] | None) -> list[str]:
         """Film pages to try: the card's, the title's, and listed slugs that match."""
-        listed = [s for s in (self.index.slugs if self.index else []) if keys_match(film.key, s)]
-        return [s for s in dict.fromkeys([card[0].slug if card else None, film.key, *listed]) if s]
+        out = [card[0].slug if card else None]
+        # the full title first, then without a series label ("EDUCATIE: ...")
+        for key in dict.fromkeys([film.key, *map(film_key, title_variants(film.title))]):
+            out.append(key)
+            out += [s for s in (self.index.slugs if self.index else []) if keys_match(key, s)]
+        return [s for s in dict.fromkeys(out) if s]
 
     def poster(self, film: Film) -> Found | None:
         card = self.website_film(film)
