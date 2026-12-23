@@ -23,6 +23,7 @@ services:
     environment:
       SQL_FILE_NAME: ${SQL_FILE_NAME:-/data/app.db}
       POSTER_DIR: ${POSTER_DIR:-/data/posters}
+      UPDATE_DIR: /data/update
 
 volumes:
   fhdh-data:

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
         "Dq2c6K12Snif1pnW/+Xqbqi7qHKUbjokGbWJ2bO2gjE="
     )
     sql_file_name: str = "database.db"
+    update_dir: str = "update"      # shared with docker/update.sh
     timezone: str = "Europe/Amsterdam"
 
     # Posters: see docs/adr/ADR-003-Film-Posters.md

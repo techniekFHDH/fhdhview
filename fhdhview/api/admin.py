@@ -43,6 +43,7 @@ from fhdhview.services.screenwriter.parser import (
     parse_screenwriter_xml,
     without_sessions,
 )
+from fhdhview.services.updates import request_update, update_status
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -150,6 +151,20 @@ async def remove_screening(
         await session.delete(row)
     await session.commit()
     return {"ok": True}
+
+
+@router.get("/update")
+async def get_update_status():
+    """Whether this server can update itself, and how the last update went."""
+    return update_status()
+
+
+@router.post("/update", status_code=status.HTTP_202_ACCEPTED)
+async def start_update():
+    """Ask the server to install the newest version from GitHub."""
+    if not request_update():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Updating is not set up on this server")
+    return update_status()
 
 
 @router.post("/crop")

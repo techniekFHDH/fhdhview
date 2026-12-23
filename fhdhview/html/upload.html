@@ -25,6 +25,12 @@
             <button id="recheck">Check images again</button>
             <button id="download">Download file for the live server</button>
         </section>
+        <section id="update" hidden>
+            <h2>Software</h2>
+            <p id="version"></p>
+            <button id="update-button">Update to the newest version</button>
+            <p id="update-message"></p>
+        </section>
         <script>
         const $ = (id) => document.getElementById(id);
         // without a login from the address bar (http://user:pass@...), which fetch refuses
@@ -101,7 +107,39 @@
             a.click();
             setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         };
+
+        // only shown on a server where docker/update.sh runs
+        async function showUpdate() {
+            let busy = !$("update").hidden && $("update-button").disabled;
+            try {
+                const res = await fetch(url("/admin/update"), { cache: "no-store" });
+                if (res.ok) {
+                    const u = await res.json();
+                    busy = u.state === "busy";
+                    $("update").hidden = !u.available;
+                    $("update-button").disabled = busy;
+                    $("version").textContent = u.version ? `Version ${u.version}` : "";
+                    $("update-message").textContent = u.message + (busy ? "..." : "");
+                    $("update-message").style.color = { done: "green", failed: "red" }[u.state] || "";
+                }
+            } catch { /* the app restarts during an update */ }
+            setTimeout(showUpdate, busy ? 3000 : 30000);
+        }
+        $("update-button").onclick = async () => {
+            if (!confirm("Install the newest version? The screen can be away for a moment.")) return;
+            $("update-button").disabled = true;
+            $("update-message").style.color = "";
+            $("update-message").textContent = "Asking the server...";
+            try {
+                const res = await fetch(url("/admin/update"), { method: "POST" });
+                if (!res.ok) throw new Error(await errorText(res));
+            } catch (e) {
+                $("update-button").disabled = false;
+                $("update-message").textContent = e.message;
+            }
+        };
         showStatus();
+        showUpdate();
         </script>
     </body>
 </html>

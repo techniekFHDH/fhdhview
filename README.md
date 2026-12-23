@@ -93,6 +93,16 @@ Run the container with docker-compose:
 docker compose -f docker/docker-compose.yml up
 ```
 
+### Update button
+
+`/admin` can show a button that installs the newest version of the checked-out branch from GitHub. Add this line on the server with `crontab -e`, as a user who may use Docker and owns the folder:
+
+```
+* * * * * bash /path/to/fhdhview/docker/update.sh >> $HOME/fhdhview-update.log 2>&1
+```
+
+The app only leaves a request in its data volume; the script does the update, so the app needs no access to Docker. If the new version doesn't become healthy, the script puts the previous one back. Anyone who can push to the branch decides what runs on the server.
+
 ## License
 
 The code for this repository is available under the `GNU Affero General Public License v3.0 or later`.
