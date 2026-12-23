@@ -432,19 +432,6 @@ async def test_film_page_is_found_without_series_label(db_session: AsyncSession,
     assert (await resolver.refresh_posters(db_session))["found"] == 1
 
 
-@pytest.mark.asyncio
-async def test_display_leaves_out_the_label_but_keeps_the_image(db_session: AsyncSession, client, posters):
-    folder, _ = posters
-    (folder / "overrides").mkdir(parents=True)
-    (folder / "overrides" / "educatie-midnight-in-paris.jpg").write_bytes(image_bytes())
-    db_session.add(screening(1, "EDUCATIE: Midnight In Paris", minutes=0))
-    await db_session.commit()
-    await resolver.refresh_posters(db_session)
-    shown = client.get("/api/screenings").json()[0]
-    assert shown["title"] == "Midnight In Paris"
-    assert shown["poster"].startswith("/posters/educatie-midnight-in-paris.jpg")
-
-
 def test_frontend_is_revalidated(client):
     assert client.get("/static/info.js").headers["cache-control"] == "no-cache"
     assert client.get("/info").headers["cache-control"] == "no-cache"

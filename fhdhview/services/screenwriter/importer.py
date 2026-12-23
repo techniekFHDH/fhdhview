@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Filmhuis Den Haag
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-import re
-
 from sqlmodel import delete
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -46,20 +44,6 @@ def clean_title(title: str) -> str:
                 break
 
     return title.strip()
-
-
-# Labels in front of a film's name that the display leaves out. Only known ones:
-# in "Dune: Part Three" the part before the colon belongs to the title.
-_DISPLAY_LABEL = re.compile(
-    r"^(?:educatie\s*:|[^:]*\bpresent(?:s|eert)\s*:|cinekid\s+presenteert\b)\s*(?=\S)", re.IGNORECASE)
-
-
-def display_title(title: str) -> str:
-    """The film's name for the display: 'EDUCATIE: Midnight In Paris' -> 'Midnight In Paris'.
-
-    The database keeps the full title, which images are matched and stored by.
-    """
-    return _DISPLAY_LABEL.sub("", title, count=1)
 
 
 async def import_sessions(data: AAMPos, session: AsyncSession):
