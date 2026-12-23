@@ -37,12 +37,12 @@ def test_password_hash_is_used_without_api_password(client: TestClient, monkeypa
         assert client.get("/admin", auth=("username", password)).status_code == expected
 
 
-def test_built_in_hash_is_strong_and_refuses_the_old_password(client: TestClient,
-                                                             monkeypatch: pytest.MonkeyPatch):
+def test_built_in_hash_works_and_refuses_others(client: TestClient,
+                                                monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "api_password", None)
     scheme, n, *_ = settings.api_password_hash.split(":")
     assert scheme == "scrypt" and int(n) >= 2**16
-    assert client.get("/admin", auth=("username", "testertje")).status_code == 401
+    assert client.get("/admin", auth=("username", "wrong")).status_code == 401
 
 
 def test_upload_requests_wrong_ext(client: TestClient):

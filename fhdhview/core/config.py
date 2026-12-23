@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     # (python -m scripts.hash_password makes a new one)
     api_password: str | None = None
     api_password_hash: str = (
-        "scrypt:65536:8:1:2GUz0aO9FFZDTDyFOC8v/w==:"
-        "4PmCEDqAVt06FEaTD7w9/8I8zevvZedpsl2tB6KjTTU="
+        "scrypt:65536:8:1:xZ7kxe4MQbL7fFCZDp444A==:"
+        "Dq2c6K12Snif1pnW/+Xqbqi7qHKUbjokGbWJ2bO2gjE="
     )
     sql_file_name: str = "database.db"
     timezone: str = "Europe/Amsterdam"
