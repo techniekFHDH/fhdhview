@@ -88,6 +88,18 @@ function filmRow(f) {
   </div>`;
 }
 
+// a title that is too long for one line gets just small enough to fit
+function fitTitles() {
+  for (const title of document.querySelectorAll(".title-line .title")) {
+    title.style.fontSize = "";
+    const size = parseFloat(getComputedStyle(title).fontSize);
+    for (let s = size - .5; title.scrollWidth > title.clientWidth && s >= size * .65; s -= .5) {
+      title.style.fontSize = `${s}px`;
+    }
+  }
+}
+document.fonts.ready.then(fitTitles);   // the widths change once the font is there
+
 function renderFilms(films) {
   const rows = (films || []).map(filmRow).join("");
   // a full list ends in a plain rule; a shorter one (the last films of the day)
@@ -99,6 +111,7 @@ function renderFilms(films) {
   // only touch the DOM when something changed, so posters don't flicker on refresh
   if (html !== lastFilmsHtml) {
     document.getElementById("films").innerHTML = html;
+    fitTitles();
     lastFilmsHtml = html;
   }
 }

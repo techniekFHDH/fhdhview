@@ -119,6 +119,7 @@ async function loadPreview() {
     lastSchedule = text;
     renderPreview(JSON.parse(text));
     addTools(JSON.parse(text));
+    fitTitles();
   } catch (err) {
     console.error("preview failed, keeping what is shown:", err);
   }

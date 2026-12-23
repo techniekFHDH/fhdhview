@@ -241,7 +241,7 @@ body {
 /* half a row of empty space below the closing rule of a full list */
 .v11 #films { grid-template-rows: repeat(8, minmax(0, 1fr)) auto minmax(0, .5fr); }
 .v11 .film {
-  grid-template-columns: 76px 1fr var(--wide-w);
+  grid-template-columns: 76px minmax(0, 1fr) var(--wide-w);
   align-items: baseline;                             /* start time and title share a baseline */
 }
 .v11 .film > .poster,
@@ -269,26 +269,27 @@ body {
 .v11 .info { padding-top: 6px; }
 .v11 .times .start {
   font-size: 23px;
-  position: relative; top: -1px;                     /* its top level with the title's capitals, which are 1px taller */
+  position: relative; top: -3px;                     /* its top level with the title's capitals, which are taller */
 }
 .v11 .times .end { font-size: 22px; }                /* at the same size, pixel rounding drew it taller than the start time */
 /* smaller than the title, but with about the line distance of the old 26.25px size: more
    air between start and end, and the end time stays level with the zaal line */
 .v11 .times { line-height: 33px; }
-.v11 .info .title { font-size: 24.4px; }
+.v11 .info .title { font-size: 26.84px; }
 .v11 .info .meta {
   font-size: 15.7px;
-  margin-top: 12px;                                  /* puts its bottom level with the end time's */
+  margin-top: 11px;                                  /* puts its bottom level with the end time's */
 }
 .v11 .title-line { display: flex; align-items: baseline; gap: 20px; min-width: 0; }
 /* as tall as an icon, so a film without icons sits at the same height in its row */
 .v11 .title-line::before { content: ""; width: 0; height: 28.34px; margin-right: -20px; }
+.v11 .title-line .title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* see fitTitles in info.js */
 .v11 .title-line .icons { padding-top: 0; flex-shrink: 0; }
 .v11 .icons .kijkwijzer {
   width: 28.34px; height: 28.34px;                   /* v1-v3 +9% */
   /* the icons' bottom edge sits on the title's baseline; move them down so their
      centre meets the middle of the capitals (Figtree cap height is about .7em) */
-  transform: translateY(calc(28.34px / 2 - .35 * 24.4px));
+  transform: translateY(calc(28.34px / 2 - .35 * 26.84px));
 }
 /* Zaal 6 without the grey box, the same as "ZAAL 3" */
 .v11 .pill {
