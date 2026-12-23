@@ -7,7 +7,7 @@ services:
       - path: ../.env
         required: false
     ports:
-      - "8000:8000"
+      - "${HTTP_PORT:-8000}:8000"   # set HTTP_PORT in docker/.env
     # come back after a crash or a reboot of the server
     restart: unless-stopped
     # the database, the poster cache and manual poster overrides survive

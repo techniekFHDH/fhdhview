@@ -93,6 +93,8 @@ Run the container with docker-compose:
 docker compose -f docker/docker-compose.yml up -d --build
 ```
 
+The app uses port 8000. For another port, put `HTTP_PORT=8080` in `docker/.env` first; the update button keeps it.
+
 ### Update button
 
 `/admin` has a button that installs the newest version of the checked-out branch from GitHub. The `updater` container does this; it needs a folder made with `git clone`.
