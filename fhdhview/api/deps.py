@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.core.config import settings
 from fhdhview.core.database import async_session
+from fhdhview.core.passwords import verify_password
 
 security = HTTPBasic()
 
@@ -19,13 +20,19 @@ async def get_session() -> AsyncGenerator[AsyncSession]:
         yield session
 
 
+def _password_ok(password: str) -> bool:
+    if settings.api_password:
+        return secrets.compare_digest(password.encode(), settings.api_password.encode())
+    return verify_password(password, settings.api_password_hash)
+
+
 def check_auth(credentials: HTTPBasicCredentials = Depends(security)):
-    if not settings.api_password:
+    if not settings.api_password and not settings.api_password_hash:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="No admin password set: put API_PASSWORD in the server's .env and restart it",
+            detail="No admin password set",
         )
-    if not secrets.compare_digest(credentials.password.encode(), settings.api_password.encode()):
+    if not _password_ok(credentials.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",

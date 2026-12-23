@@ -25,7 +25,7 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 
 ## Admin password
 
-Set `API_PASSWORD` in `.env` (in the project root) before using `/admin`. There is no default: without it, every admin login is refused, while the display keeps working. The username can be anything.
+`/admin` works without any setup: `api_password_hash` in `fhdhview/core/config.py` holds a scrypt hash of the password, never the password itself. To change it, run `python -m scripts.hash_password` and put the result there, or set `API_PASSWORD` in the environment or `.env`, which takes precedence. The username can be anything.
 
 ## Weekly update
 

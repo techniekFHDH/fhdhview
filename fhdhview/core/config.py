@@ -21,7 +21,13 @@ class PriceTable(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
     debug: bool = False
-    api_password: str | None = None  # no default: without one, /admin refuses every login
+    # admin login: API_PASSWORD when set, else the password behind this hash
+    # (python -m scripts.hash_password makes a new one)
+    api_password: str | None = None
+    api_password_hash: str = (
+        "scrypt:65536:8:1:2GUz0aO9FFZDTDyFOC8v/w==:"
+        "4PmCEDqAVt06FEaTD7w9/8I8zevvZedpsl2tB6KjTTU="
+    )
     sql_file_name: str = "database.db"
     timezone: str = "Europe/Amsterdam"
 

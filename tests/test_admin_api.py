@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fhdhview.core.config import settings
+from fhdhview.core.passwords import hash_password
 
 AUTH = ("username", settings.api_password or "")
 
@@ -23,9 +24,25 @@ def test_wrong_password_is_refused(client: TestClient):
 @pytest.mark.parametrize("unset", [None, ""])
 def test_no_password_set_refuses_everyone(client: TestClient, monkeypatch: pytest.MonkeyPatch, unset):
     monkeypatch.setattr(settings, "api_password", unset)
+    monkeypatch.setattr(settings, "api_password_hash", "")
     for password in ("", "testertje", "None"):
         assert client.get("/admin", auth=("username", password)).status_code == 503
     assert client.get("/api/screenings").status_code == 200   # the display keeps working
+
+
+def test_password_hash_is_used_without_api_password(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "api_password", None)
+    monkeypatch.setattr(settings, "api_password_hash", hash_password("right", n=2**4))
+    for password, expected in [("wrong", 401), ("right", 200), ("right", 200), ("wrong", 401), ("", 401)]:
+        assert client.get("/admin", auth=("username", password)).status_code == expected
+
+
+def test_built_in_hash_is_strong_and_refuses_the_old_password(client: TestClient,
+                                                             monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "api_password", None)
+    scheme, n, *_ = settings.api_password_hash.split(":")
+    assert scheme == "scrypt" and int(n) >= 2**16
+    assert client.get("/admin", auth=("username", "testertje")).status_code == 401
 
 
 def test_upload_requests_wrong_ext(client: TestClient):
