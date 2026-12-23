@@ -49,6 +49,11 @@ function addTools(films) {
       button.onclick = () => change(tools, path, { title: films[i].title });
       tools.append(button);
     }
+    const own = document.createElement("button");
+    own.className = "own";
+    own.textContent = "Own picture";
+    own.onclick = () => chooseFile(tools, films[i].title);
+    tools.append(own);
     const remove = document.createElement("button");
     remove.className = "remove";
     remove.onclick = () => change(tools, "/admin/remove",
@@ -65,9 +70,23 @@ function updateTools(films) {
     row.classList.toggle("removed", films[i].removed);
     row.querySelector(".remove").textContent = films[i].removed ? "Put back" : "Remove";
     const missing = !films[i].still && !films[i].poster;
-    row.querySelector(".crop").disabled = missing;
+    row.querySelector(".crop").hidden = missing;
     row.querySelector(".picture").textContent = missing ? "Fetch picture" : "Other picture";
   });
+}
+
+// a picture from this computer
+function chooseFile(tools, title) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/jpeg,image/png,image/webp";
+  input.onchange = () => {
+    const body = new FormData();
+    body.append("title", title);
+    body.append("file", input.files[0]);
+    change(tools, "/admin/picture/own", body);
+  };
+  input.click();
 }
 
 // one change at a time, so an older answer never overwrites a newer one
@@ -77,6 +96,17 @@ function change(tools, path, body) {
   queue = queue.then(() => send(tools, path, body));
 }
 
+function searchLink(title) {
+  const a = document.createElement("a");
+  a.textContent = "search on Google";
+  a.target = "_blank";
+  a.rel = "noreferrer";
+  // without a series label in front ("EDUCATIE: ...")
+  a.href = "https://www.google.com/search?udm=2&q=" +
+    encodeURIComponent(title.replace(/^([A-Z0-9 ]{3,}|.*\bpresents?):\s+/, "") + " film");
+  return a;
+}
+
 async function send(tools, path, body) {
   const buttons = tools.querySelectorAll("button");
   const note = tools.querySelector("span");
@@ -84,11 +114,12 @@ async function send(tools, path, body) {
   try {
     const res = await fetch(location.origin + path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      ...(body instanceof FormData ? { body }
+        : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
     });
     const data = await res.json();
     note.textContent = !res.ok ? data.detail : data.count ? `${data.number} of ${data.count}` : "";
+    if (res.status === 404 && path === "/admin/picture") note.append(" · ", searchLink(body.title));
     if (res.ok) await updatePictures();
   } catch {
     note.textContent = "That didn't work";

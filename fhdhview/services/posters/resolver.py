@@ -394,6 +394,35 @@ async def _picture_options(session: AsyncSession, film: Film) -> list[Found]:
     return options
 
 
+async def _choose(session: AsyncSession, kind: Kind, film: Film, url: str) -> None:
+    """Record the picture just saved for this film, and place its crop."""
+    row = (await _rows(session, kind, [film.key])).get(film.key)
+    row = row or kind.model(key=film.key, title=film.title, checked_at=utcnow())
+    row.title, row.checked_at = film.title, utcnow()
+    row.file, row.source, row.source_url = f"{film.key}.jpg", "chosen", url
+    session.add(row)
+    await session.flush()
+    await _update_crops(session, [film.key])
+
+
+async def own_picture(session: AsyncSession, title: str, data: bytes) -> None:
+    """Use a picture from the user's computer; raises ValueError when it isn't one."""
+    film = await _film(session, title)
+    kind = kinds()[-1]
+    own = override_dir(kind) / f"{film.key}.jpg"
+    async with _lock:
+        try:
+            await asyncio.to_thread(images.save_poster, data, own, kind.height * 2)
+        except Exception as e:
+            raise ValueError("This file is not a picture that can be used") from e
+        for suffix in OVERRIDE_SUFFIXES:        # an older one of another type would win
+            if suffix != own.suffix:
+                own.with_suffix(suffix).unlink(missing_ok=True)
+        await asyncio.to_thread(images.save_poster, data, image_dir(kind) / own.name, kind.height)
+        await _choose(session, kind, film, str(own))
+        _options.pop(film.key, None)
+
+
 async def other_picture(session: AsyncSession, title: str) -> tuple[int, int]:
     """Use this film's next picture; returns (its number, how many there are)."""
     film = await _film(session, title)
@@ -412,14 +441,9 @@ async def other_picture(session: AsyncSession, title: str) -> tuple[int, int]:
             url = await asyncio.to_thread(download, options[i], target, kind.height)
             if url is None:
                 continue
-            row = row or kind.model(key=film.key, title=film.title, checked_at=utcnow())
-            row.title, row.checked_at = film.title, utcnow()
-            row.file, row.source, row.source_url = target.name, "chosen", url
-            session.add(row)
-            await session.flush()
-            await _update_crops(session, [film.key])
+            await _choose(session, kind, film, url)
             return i + 1, len(options)
-    raise LookupError("No other picture found" if current >= 0 else "No picture found, add your own in the app")
+    raise LookupError("No other picture found" if current >= 0 else "No picture found")
 
 
 def is_refreshing() -> bool:

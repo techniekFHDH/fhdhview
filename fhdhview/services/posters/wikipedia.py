@@ -15,6 +15,8 @@ from fhdhview.services.posters import http
 from fhdhview.services.posters.keys import film_key, title_variants
 
 API = "https://en.wikipedia.org/w/api.php"
+WIKIDATA = "https://www.wikidata.org/w/api.php"
+IMAGE = {"prop": "pageimages|description", "piprop": "original", "pilicense": "any"}
 
 
 def parse_search(data: str, title: str) -> list[str]:
@@ -32,15 +34,33 @@ def parse_search(data: str, title: str) -> list[str]:
     return out
 
 
+def _ask(api: str, **query: str) -> str:
+    return http.get_text(f"{api}?{urllib.parse.urlencode({**query, 'format': 'json', 'formatversion': 2})}")
+
+
+def _by_dutch_title(title: str) -> list[str]:
+    """Wikidata knows many films by their Dutch title, and their English page."""
+    found = json.loads(_ask(WIKIDATA, action="wbsearchentities", search=title, language="nl", uselang="en", limit="10"))
+    ids = [r["id"] for r in found.get("search", [])
+           if re.search(r"\bfilm\b", r.get("description", ""), re.IGNORECASE)
+           and film_key(r.get("match", {}).get("text", "")) == film_key(title)]
+    if not ids:
+        return []
+    entities = json.loads(_ask(WIKIDATA, action="wbgetentities", ids="|".join(ids),
+                               props="sitelinks", sitefilter="enwiki")).get("entities", {})
+    pages = [e["sitelinks"]["enwiki"]["title"] for e in entities.values() if e.get("sitelinks", {}).get("enwiki")]
+    if not pages:
+        return []
+    data = json.loads(_ask(API, action="query", titles="|".join(pages), **IMAGE))
+    images = [p.get("original", {}).get("source") for p in data.get("query", {}).get("pages", [])]
+    return [i.split("?")[0] for i in images if i]
+
+
 def find_images(title: str) -> list[str]:
     """Blocking: every variant of the title, until one gives a result."""
     for variant in reversed(title_variants(title)):      # without a series label first
-        query = urllib.parse.urlencode({
-            "action": "query", "format": "json", "formatversion": 2,
-            "generator": "search", "gsrsearch": f"{variant} film", "gsrlimit": 10,
-            "prop": "pageimages|description", "piprop": "original", "pilicense": "any",
-        })
-        images = parse_search(http.get_text(f"{API}?{query}"), variant)
+        data = _ask(API, action="query", generator="search", gsrsearch=f"{variant} film", gsrlimit="10", **IMAGE)
+        images = parse_search(data, variant) or _by_dutch_title(variant)
         if images:
             return images
     return []

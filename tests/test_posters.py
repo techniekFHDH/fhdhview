@@ -495,6 +495,24 @@ async def test_change_crop_and_picture(db_session: AsyncSession, client, posters
     assert client.post("/admin/crop", json={"title": "Fjord"}).status_code == 401
 
 
+def test_wikipedia_finds_dutch_titles_through_wikidata(monkeypatch):
+    def get_text(url):
+        if "wbsearchentities" in url:
+            return json.dumps({"search": [
+                {"id": "Q1", "description": "2020 film", "match": {"text": "Klaras Kerst"}},
+                {"id": "Q2", "description": "2020 film", "match": {"text": "Klaras Kerstfeest 2"}},
+                {"id": "Q3", "description": "book", "match": {"text": "Klaras Kerst"}}]})
+        if "wbgetentities" in url:
+            assert "ids=Q1&" in url
+            return json.dumps({"entities": {"Q1": {"sitelinks": {"enwiki": {"title": "Klara"}}}}})
+        if "titles=Klara" in url:
+            return json.dumps({"query": {"pages": [{"title": "Klara", "original": {"source": "https://up/k.jpg?x"}}]}})
+        return "{}"
+
+    monkeypatch.setattr(wikipedia.http, "get_text", get_text)
+    assert wikipedia.find_images("EDUCATIE: Klaras Kerst") == ["https://up/k.jpg"]
+
+
 def test_wikipedia_takes_only_films_with_this_title():
     def page(index, title, description, image=True):
         return {"index": index, "title": title, "description": description,
@@ -534,6 +552,19 @@ async def test_fetch_picture_for_a_film_that_is_not_on_the_website(
     assert client.get("/admin/schedule", auth=auth).json()[0]["still"]
     assert fetch(muppets).json()["detail"] == "No other picture found"
     assert fetch("Filmclub editie dec").json()["detail"].startswith("No picture found")
+
+    def own(data, title="Filmclub editie dec", login=auth):
+        return client.post("/admin/picture/own", auth=login, data={"title": title}, files={"file": ("a.png", data)})
+
+    assert own(image_bytes(900, 500), login=None).status_code == 401
+    assert own(b"no picture").status_code == 422
+    assert own(image_bytes(900, 500), title="Nope").status_code == 404
+    assert client.get("/admin/schedule", auth=auth).json()[1]["still"] is None
+    assert own(image_bytes(900, 500)).status_code == 200
+    still = client.get("/admin/schedule", auth=auth).json()[1]["still"]
+    assert still
+    await resolver.refresh_posters(db_session, force=True)      # it stays
+    assert client.get("/admin/schedule", auth=auth).json()[1]["still"] == still
 
 
 def test_frontend_is_revalidated(client):

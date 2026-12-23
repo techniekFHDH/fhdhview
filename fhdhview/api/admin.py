@@ -7,7 +7,16 @@ from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy.orm import load_only
 from sqlmodel import col, func, select
@@ -28,6 +37,7 @@ from fhdhview.services.posters.resolver import (
     is_refreshing,
     other_crop,
     other_picture,
+    own_picture,
     refresh_posters,
     schedule_films,
 )
@@ -46,6 +56,7 @@ from fhdhview.services.screenwriter.parser import (
 from fhdhview.services.updates import request_update, update_status
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+MAX_IMAGE_BYTES = 25 * 1024 * 1024
 
 router = APIRouter(
     prefix="/admin",
@@ -233,6 +244,23 @@ async def change_picture(title: str = Body(embed=True), session: AsyncSession = 
     except OSError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach the website") from e
     return {"number": number, "count": count}
+
+
+@router.post("/picture/own")
+async def upload_picture(
+    title: str = Form(), file: UploadFile = File(...), session: AsyncSession = Depends(get_session)
+):
+    """Use a picture from the user's computer for a film."""
+    data = await file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "This picture is too large (25 MB at most)")
+    try:
+        await own_picture(session, title, data)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    return {"ok": True}
 
 
 @router.get("/bundle")

@@ -322,6 +322,8 @@ body {
   position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%);
   white-space: nowrap; font-size: 14px; background: var(--bg); padding-left: 8px; color: var(--muted);
 }
+.preview .tools button[hidden] { display: none; }
+.preview .tools a { color: var(--ink); }
 .preview .removed > :not(.tools) { opacity: .25; }
 .preview .removed .title { text-decoration: line-through; }
 .preview .removed .tools button:not(.remove) { visibility: hidden; }
