@@ -3,12 +3,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Installs the newest version when somebody clicked "Update" on /admin.
-# Runs on the server itself, every minute from cron:
-#   * * * * * bash /path/to/fhdhview/docker/update.sh
+# Runs every few seconds in the updater container (see docker-compose.yml).
 # The app can only leave a request; it has no access to Docker or this folder.
 
 set -u
-export PATH="$PATH:/usr/local/bin:/usr/bin:/bin"
 
 compose() { docker compose -f docker/docker-compose.yml "$@"; }
 
@@ -19,7 +17,11 @@ report() {   # state, message
         in_app 'cat > /data/update/status.new && mv /data/update/status.new /data/update/status'
 }
 
-start() { compose build && compose up -d --wait --wait-timeout 180; }
+# only the app: replacing the updater would stop this script halfway
+start() { compose build app && compose up -d --wait --wait-timeout 180 app; }
+
+# this runs as root; leave the files to the owner of the folder
+keep_owner() { chown -R "$(stat -c %u:%g docker)" . ; }
 
 main() {
     cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -27,7 +29,7 @@ main() {
     flock -n 9 || exit 0        # the previous run is still busy
 
     # tell the app that this script is installed, and see if there is a request
-    in_app 'mkdir -p /data/update && touch /data/update/seen && rm /data/update/request 2>/dev/null' \
+    in_app 'mkdir -p /data/update && touch /data/update/seen && test -e /data/update/request' \
         < /dev/null > /dev/null 2>&1 || exit 0
 
     echo "$(date '+%F %T') update requested"
@@ -35,6 +37,7 @@ main() {
     old=$(git rev-parse HEAD)
     image=$(compose images -q app)
     report busy "Downloading the newest version"
+    in_app 'rm -f /data/update/request' < /dev/null    # only now, so the page never shows the previous result
     if ! git fetch -q || ! new=$(git rev-parse '@{upstream}'); then
         report failed "Could not reach GitHub. Nothing was changed."
         return
@@ -43,6 +46,7 @@ main() {
         report done "This was already the newest version."
         return
     fi
+    trap keep_owner EXIT
     if ! git merge -q --ff-only "$new"; then
         report failed "The files on the server were changed by hand. Nothing was updated."
         return

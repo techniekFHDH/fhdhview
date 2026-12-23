@@ -90,18 +90,14 @@ poetry run mypy .
 Run the container with docker-compose:
 
 ```sh
-docker compose -f docker/docker-compose.yml up
+docker compose -f docker/docker-compose.yml up -d --build
 ```
 
 ### Update button
 
-`/admin` can show a button that installs the newest version of the checked-out branch from GitHub. Add this line on the server with `crontab -e`, as a user who may use Docker and owns the folder:
+`/admin` has a button that installs the newest version of the checked-out branch from GitHub. The `updater` container does this; it needs a folder made with `git clone`.
 
-```
-* * * * * bash /path/to/fhdhview/docker/update.sh >> $HOME/fhdhview-update.log 2>&1
-```
-
-The app only leaves a request in its data volume; the script does the update, so the app needs no access to Docker. If the new version doesn't become healthy, the script puts the previous one back. Anyone who can push to the branch decides what runs on the server.
+The app only leaves a request in its data volume; the updater, which has no ports, does the rest, so the app needs no access to Docker. If the new version doesn't become healthy, the script puts the previous one back. Anyone who can push to the branch decides what runs on the server.
 
 ## License
 

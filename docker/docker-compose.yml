@@ -25,5 +25,20 @@ services:
       POSTER_DIR: ${POSTER_DIR:-/data/posters}
       UPDATE_DIR: /data/update
 
+  # does the work for the update button on /admin. It controls Docker on this
+  # machine, so it has no ports; the app can only leave it a request
+  updater:
+    build:
+      context: .
+      dockerfile: updater.Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+      TZ: Europe/Amsterdam
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ..:/repo
+
 volumes:
   fhdh-data:
