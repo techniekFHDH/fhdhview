@@ -279,6 +279,8 @@ body {
   margin-top: 12px;                                  /* puts its bottom level with the end time's */
 }
 .v11 .title-line { display: flex; align-items: baseline; gap: 20px; min-width: 0; }
+/* as tall as an icon, so a film without icons sits at the same height in its row */
+.v11 .title-line::before { content: ""; width: 0; height: 28.34px; margin-right: -20px; }
 .v11 .title-line .icons { padding-top: 0; flex-shrink: 0; }
 .v11 .icons .kijkwijzer {
   width: 28.34px; height: 28.34px;                   /* v1-v3 +9% */
@@ -292,3 +294,14 @@ body {
   font-weight: inherit; text-transform: inherit;
 }
 .v11 .film-end { font-size: 15.7px; }               /* the size of the zaal line */
+
+/* ---------- /admin/preview: all days below each other, rows as on a 1080p display ---------- */
+.preview { overflow: auto; }
+.preview .screen { height: auto; }
+.preview .sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; }
+.preview .sidebar .logo { justify-content: flex-start; padding-top: 0; }
+.preview #films { display: block; overflow: visible; }
+.preview #films .film { height: 107px; }
+.preview #films .film-spacer { height: 100px; }
+.preview #days a { color: inherit; text-decoration: none; }
+.preview #days a:hover { text-decoration: underline; }

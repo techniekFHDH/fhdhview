@@ -8,11 +8,15 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from fhdhview.api.deps import check_auth, get_session
+from fhdhview.api.screenings import read_with_images
 from fhdhview.core.config import settings
+from fhdhview.models.screening import Screening
 from fhdhview.models.upload import LastUpload
+from fhdhview.schemas.screening import ScreeningRead
 from fhdhview.services.bundle import (
     MAX_BUNDLE_BYTES,
     MAX_XML_BYTES,
@@ -102,6 +106,18 @@ async def schedule_status(session: AsyncSession = Depends(get_session)):
         "missing": sorted(f.title for f in films if f.key not in have),
         "checking": is_refreshing(),
     })
+
+
+@router.get("/preview", response_class=FileResponse)
+async def preview_page():
+    """The whole schedule, all days below each other, as it looks on the display."""
+    return FileResponse(BASE_DIR / "html" / "preview.html", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/schedule", response_model=list[ScreeningRead])
+async def whole_schedule(session: AsyncSession = Depends(get_session)) -> list[ScreeningRead]:
+    query = select(Screening).order_by(col(Screening.start))
+    return await read_with_images(session, (await session.exec(query)).all())
 
 
 @router.get("/bundle")

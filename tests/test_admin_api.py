@@ -69,3 +69,14 @@ def test_upload_succeeds_with_valid_xml(client: TestClient):
         files={"file": ("minimal.xml", minimal_xml, "application/xml")})
     assert response.status_code == 200
     assert response.json()['filename'] == "minimal.xml"
+
+
+def test_preview_has_the_whole_schedule(client: TestClient):
+    for path in ("/admin/preview", "/admin/schedule"):
+        assert client.get(path).status_code == 401
+    minimal_xml = Path("tests/data/minimal.xml").read_bytes()
+    client.post("/admin/upload", auth=AUTH, files={"file": ("minimal.xml", minimal_xml, "application/xml")})
+    rows = client.get("/admin/schedule", auth=AUTH).json()
+    assert len(rows) == minimal_xml.count(b"<session>")
+    assert [r["start"] for r in rows] == sorted(r["start"] for r in rows)
+    assert client.get("/admin/preview", auth=AUTH).status_code == 200

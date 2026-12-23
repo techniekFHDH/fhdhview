@@ -15,6 +15,8 @@ The endpoint serves the 8 upcoming screenings for the day. The frontend automati
 * GET `/admin` - upload form protected with Basic Auth
 * POST `/admin/upload` - upload endpoint (ScreenWriter XML or a bundle) protected with Basic Auth
 * GET `/admin/status` - the current schedule and the films without an image, protected with Basic Auth
+* GET `/admin/preview` - all days of the schedule as they look on the display, protected with Basic Auth
+* GET `/admin/schedule` - the whole schedule as JSON, protected with Basic Auth
 * GET `/admin/bundle` - the current schedule and its images as one file, protected with Basic Auth
 * GET `/health` - Health check endpoint
 * GET `/info` - serves desk info endpoint in the final layout, v11 (earlier designs: `/info?layout=poster`, `?layout=wide` and `?layout=wide-sharp`)

@@ -26,6 +26,7 @@ import threading
 import time
 import tkinter as tk
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime
@@ -215,6 +216,8 @@ class App(tk.Tk):
         row.pack(side="bottom", fill="x")
         self.show_btn = ttk.Button(row, text="Show display", command=self.open_display)
         self.show_btn.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        self.preview_btn = ttk.Button(row, text="Preview all days", command=self.open_preview)
+        self.preview_btn.pack(side="left", fill="x", expand=True, padx=4)
         self.check_btn = ttk.Button(row, text="Check images again", command=self.recheck)
         self.check_btn.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
@@ -229,7 +232,7 @@ class App(tk.Tk):
 
     def _buttons(self) -> None:
         state = "normal" if self.loaded and not self.working else "disabled"
-        for b in (self.save_btn, self.show_btn, self.check_btn):
+        for b in (self.save_btn, self.show_btn, self.preview_btn, self.check_btn):
             b.configure(state=state)
 
     def say(self, text: str, look: tuple[str, str]) -> None:
@@ -409,11 +412,19 @@ class App(tk.Tk):
 
     # ---- display
     def open_display(self) -> None:
+        self._open_window(f"{BASE}/info?poll={DISPLAY_POLL_S}")
+
+    def open_preview(self) -> None:
+        # with the login in the address, so the browser doesn't ask for it
+        password = urllib.parse.quote(settings.api_password or "", safe="")
+        self._open_window(f"{BASE.replace('://', f'://app:{password}@')}/admin/preview")
+
+    def _open_window(self, url: str) -> None:
         if not self.browser:
             self.say("Chrome or Edge is needed to show the display", BAD)
             return
         subprocess.Popen(
-            [self.browser, f"--app={BASE}/info?poll={DISPLAY_POLL_S}", "--window-size=1920,1080",
+            [self.browser, f"--app={url}", "--window-size=1920,1080",
              "--window-position=0,0", f"--user-data-dir={PROFILE}",
              "--no-first-run", "--no-default-browser-check"], creationflags=NO_WINDOW)
 

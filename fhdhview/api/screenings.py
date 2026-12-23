@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Filmhuis Den Haag
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,11 @@ from fhdhview.schemas.screening import ScreeningRead
 from fhdhview.services.posters.resolver import image_urls
 
 router = APIRouter(prefix="/screenings", tags=["Screenings"])
+
+
+async def read_with_images(session: AsyncSession, screenings: Sequence[Screening]) -> list[ScreeningRead]:
+    urls = await image_urls(session, [s.title for s in screenings])
+    return [ScreeningRead.model_validate(s).model_copy(update=urls[s.title]) for s in screenings]
 
 
 @router.get(
@@ -36,8 +42,7 @@ async def get_infodesk_screenings(
         .limit(8)
     )
     screenings = (await session.exec(query)).all()
-    urls = await image_urls(session, [s.title for s in screenings])
-    return [ScreeningRead.model_validate(s).model_copy(update=urls[s.title]) for s in screenings]
+    return await read_with_images(session, screenings)
 
 
 @router.get(

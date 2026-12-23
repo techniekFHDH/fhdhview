@@ -56,36 +56,38 @@ const MAX_ROWS = 8;
 
 let lastFilmsHtml = null;
 
-function renderFilms(films) {
-  const rows = (films || []).map(f => {
-    const isBoutique = f.screen === "6";
-    const ratio = f.seats_sold / f.seats_total;
-    const start = new Date(f.start);          // "2026-10-13T18:00:00" parses as local time
-    const minsUntil = (start - new Date()) / 60000;
-    const badge = ratio >= 1
-    ? '<div class="badge-last uitverkocht">Uitverkocht</div>'
-    : "";
-    const icons = `<div class="icons">${kijkwijzerIcons(f.kijkwijzer)}</div>`;
+function filmRow(f) {
+  const isBoutique = f.screen === "6";
+  const ratio = f.seats_sold / f.seats_total;
+  const start = new Date(f.start);          // "2026-10-13T18:00:00" parses as local time
+  const minsUntil = (start - new Date()) / 60000;
+  const badge = ratio >= 1
+  ? '<div class="badge-last uitverkocht">Uitverkocht</div>'
+  : "";
+  const icons = `<div class="icons">${kijkwijzerIcons(f.kijkwijzer)}</div>`;
 
-    return `
-    <div class="film">
-      ${poster(f)}
-      <div class="times"><div class="start">${hhmm(f.start)}</div><div class="end">${hhmm(f.end)}</div></div>
-      ${ICONS_INLINE ? "" : icons}
-      <div class="info">
-        ${ICONS_INLINE
-          ? `<div class="title-line"><div class="title">${esc(f.title)}</div>${icons}</div>`
-          : `<div class="title">${esc(f.title)}</div>`}
-        <div class="meta">
-          ${isBoutique
-            ? `<span class="pill">Zaal 6 - Boutique Cinema</span>`
-            : `<span class="zaal">Zaal ${f.screen}</span>`}
-          ${f.en_subs ? "<span class='subs'>EN subs</span>" : ""}
-        </div>
+  return `
+  <div class="film">
+    ${poster(f)}
+    <div class="times"><div class="start">${hhmm(f.start)}</div><div class="end">${hhmm(f.end)}</div></div>
+    ${ICONS_INLINE ? "" : icons}
+    <div class="info">
+      ${ICONS_INLINE
+        ? `<div class="title-line"><div class="title">${esc(f.title)}</div>${icons}</div>`
+        : `<div class="title">${esc(f.title)}</div>`}
+      <div class="meta">
+        ${isBoutique
+          ? `<span class="pill">Zaal 6 - Boutique Cinema</span>`
+          : `<span class="zaal">Zaal ${f.screen}</span>`}
+        ${f.en_subs ? "<span class='subs'>EN subs</span>" : ""}
       </div>
-      ${badge}
-    </div>`;
-  }).join("");
+    </div>
+    ${badge}
+  </div>`;
+}
+
+function renderFilms(films) {
+  const rows = (films || []).map(filmRow).join("");
   // a full list ends in a plain rule; a shorter one (the last films of the day)
   // ends in a rule that says so
   const end = (films || []).length < MAX_ROWS
@@ -218,10 +220,13 @@ async function nightlyReload() {
   setTimeout(nightlyReload, 5 * 60 * 1000);   // try again in 5 minutes
 }
 
-setTimeout(nightlyReload, msUntilReload());
+// the preview page (preview.js) only uses the functions above
+if (!("preview" in document.body.dataset)) {
+  setTimeout(nightlyReload, msUntilReload());
 
-renderClock();
-setInterval(renderClock, 1_000);  // every second: updates minutes + blinks the colon
-refresh();                        // initial paint
-setInterval(refresh, POLL_MS);    // poll every 5 minutes
-setInterval(renderClock, 30_000); // keep the clock accurate
+  renderClock();
+  setInterval(renderClock, 1_000);  // every second: updates minutes + blinks the colon
+  refresh();                        // initial paint
+  setInterval(refresh, POLL_MS);    // poll every 5 minutes
+  setInterval(renderClock, 30_000); // keep the clock accurate
+}
