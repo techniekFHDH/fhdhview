@@ -93,7 +93,7 @@ Run the container with docker-compose:
 docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-The app uses port 8000. For another port, put `HTTP_PORT=8080` in `docker/.env` first; the update button keeps it.
+The app uses port 8000. For another port, put `HTTP_PORT=8080` in `docker/.env` first; the update button keeps it. To give the app its own IP address instead, see `docker/own-ip.yml` and start it with `docker compose up -d --build` from the `docker` folder.
 
 ### Update button
 

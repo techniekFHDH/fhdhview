@@ -8,7 +8,8 @@
 
 set -u
 
-compose() { docker compose -f docker/docker-compose.yml "$@"; }
+# from this folder, so the settings in docker/.env count
+compose() { (cd docker && docker compose "$@"); }
 
 in_app() { compose exec -T app sh -c "$1"; }
 
